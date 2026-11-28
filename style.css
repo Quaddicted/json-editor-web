@@ -634,3 +634,90 @@ color: var(--q-hint);
 #raw-cm .cm-invalid {
 color: var(--q-danger);
 }
+
+/* ------------------------------------------------------- guided entry */
+
+.guide-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 100;
+}
+
+.guide-panel {
+  background: var(--q-panel);
+  border: 2px solid var(--q-bevel-light);
+  box-shadow: 3px 3px 2px #0a0806;
+  border-radius: 3px;
+  padding: 1rem 1.2rem;
+  width: 34rem;
+  max-width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.guide-panel h2 {
+  margin: 0 0 0.5rem;
+}
+
+.guide-body h3 {
+  margin: 0.2rem 0 0.6rem;
+  font-size: 1rem;
+}
+
+.guide-field {
+  margin: 0.4rem 0;
+}
+
+.guide-field > label {
+  display: block;
+  color: var(--q-hint);
+  font-size: 0.95rem;
+  min-width: 6.5rem;
+}
+
+.guide-field input[type="text"],
+.guide-field textarea,
+.guide-field select {
+  font: inherit;
+  color: var(--q-text-bright);
+  background: var(--q-inset);
+  border: 2px solid;
+  border-color: var(--q-bevel-dark) var(--q-bevel-light) var(--q-bevel-light) var(--q-bevel-dark);
+  border-radius: 2px;
+  padding: 0.3rem 0.45rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.guide-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  margin: 0.2rem 0;
+}
+
+.guide-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.guide-nav {
+  margin-top: 0.8rem;
+  justify-content: flex-end;
+}
+
+.guide-review {
+  margin: 0.3rem 0;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.guide-review-row {
+  margin: 0.15rem 0;
+}

@@ -465,6 +465,123 @@ function sleep(ms) {
   ok(JSON.stringify(App.state.pkg.install.extractmapping) === JSON.stringify({ "/new/source": "/target" }),
      "source key renamed when the change is committed");
 
+  // guided entry wizard ---------------------------------------------
+  ok(Array.isArray(Tagdata.KNOWN_VALUES.game_mode) &&
+     Tagdata.KNOWN_VALUES.game_mode.indexOf("singleplayer") !== -1,
+     "Tagdata exposes closed value vocabularies");
+  ok(Tagdata.TYPE_PROFILES.map.indexOf("startmap") !== -1,
+     "Tagdata exposes per-type field profiles");
+  var guideBtn = registry["btn-guide"];
+  ok(guideBtn !== undefined, "guided entry button in the toolbar");
+  App.state.pkg = null;
+  guideBtn.click();
+  ok(findAll(document.body, function (c) { return c.attrs["class"] === "guide-overlay"; }).length === 0,
+     "wizard refuses to open without a package");
+  ok(registry["status"].textContent.indexOf("Load or create a package first") !== -1,
+     "status explains why the wizard did not open");
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64),
+    files: {
+      "start.bsp": { bytes: 1, sha256: "c".repeat(64) },
+      "maps/mymap.bsp": { bytes: 2, sha256: "d".repeat(64) },
+      "inner.zip": { bytes: 3, sha256: "e".repeat(64), files: { "x.bsp": { bytes: 4, sha256: "f".repeat(64) } } }
+    }
+  }), { type: "paste", expectedSha256: null, filename: null });
+  guideBtn.click();
+  function guideOverlay() {
+    return findAll(document.body, function (c) {
+      return c.attrs["class"] === "guide-overlay";
+    })[0];
+  }
+  function guideRow(wiz, field) {
+    return findAll(wiz, function (c) {
+      return c.attrs["class"] === "guide-field" && c.attrs["data-field"] === field;
+    })[0];
+  }
+  function navBtn(wiz, text) {
+    return findAll(wiz, function (c) {
+      return c.tagName === "button" && c.textContent === text;
+    })[0];
+  }
+  var wiz = guideOverlay();
+  ok(wiz !== undefined, "wizard opens with a package loaded");
+  var stepTitle = findAll(wiz, function (c) { return c.tagName === "h3"; })[0];
+  ok(stepTitle.textContent.indexOf("1/3") !== -1 && stepTitle.textContent.indexOf("Basics") !== -1,
+     "wizard starts at the Basics step");
+  var titleInput = findAll(guideRow(wiz, "title"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  titleInput.value = "Wizard Test";
+  (titleInput.listeners.input || []).forEach(function (fn) { fn(); });
+  var descTa = findAll(guideRow(wiz, "description"), function (c) {
+    return c.tagName === "textarea";
+  })[0];
+  descTa.value = "A wizard-made package.";
+  (descTa.listeners.input || []).forEach(function (fn) { fn(); });
+  navBtn(wiz, "Next").click();
+  // Classification: type checkboxes drive the dynamic fields
+  var typeCbs = findAll(guideRow(wiz, "type"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "checkbox";
+  });
+  ok(typeCbs.length === Tagdata.KNOWN_VALUES.type.length,
+     "all known types offered as checkboxes");
+  var mapCb = typeCbs[Tagdata.KNOWN_VALUES.type.indexOf("map")];
+  mapCb.checked = true;
+  (mapCb.listeners.change || []).forEach(function (fn) { fn(); });
+  var startSel = findAll(guideRow(wiz, "startmap"), function (c) {
+    return c.tagName === "select";
+  })[0];
+  ok(startSel !== undefined, "startmap dropdown rendered for type=map");
+  var startOpts = startSel.children.map(function (o) { return o.value; });
+  ok(startOpts.indexOf("start") !== -1 && startOpts.indexOf("mymap") !== -1 &&
+     startOpts.indexOf("x") !== -1,
+     "startmap options come from the scanned archive (including nested)");
+  startSel.value = "start";
+  (startSel.listeners.change || []).forEach(function (fn) { fn(); });
+  var gmCb = findAll(guideRow(wiz, "game_mode"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "checkbox";
+  })[Tagdata.KNOWN_VALUES.game_mode.indexOf("singleplayer")];
+  gmCb.checked = true;
+  (gmCb.listeners.change || []).forEach(function (fn) { fn(); });
+  var sizeSel = findAll(guideRow(wiz, "map_size"), function (c) {
+    return c.tagName === "select";
+  })[0];
+  sizeSel.value = "medium";
+  (sizeSel.listeners.change || []).forEach(function (fn) { fn(); });
+  navBtn(wiz, "Next").click();
+  // Review lists the entered tags, all passing validation
+  var reviewRows = findAll(wiz, function (c) {
+    return c.attrs["class"] === "guide-review-row";
+  });
+  ok(reviewRows.length >= 5, "review lists the entered tags");
+  ok(reviewRows.every(function (r) {
+    return findAll(r, function (c) {
+      return typeof c.attrs["class"] === "string" && c.attrs["class"].indexOf("tag-mark-ok") !== -1;
+    }).length === 1;
+  }), "review marks all entered tags valid");
+  navBtn(wiz, "Finish").click();
+  ok(guideOverlay() === undefined, "wizard closes on finish");
+  ok(App.state.pkg.tags.indexOf("title=Wizard Test") !== -1, "wizard applied the title tag");
+  ok(App.state.pkg.tags.indexOf("type=map") !== -1, "wizard applied the type tag");
+  ok(App.state.pkg.tags.indexOf("game_mode=singleplayer") !== -1, "wizard applied the game_mode tag");
+  ok(App.state.pkg.tags.indexOf("startmap=start") !== -1, "wizard applied the startmap tag");
+  ok(App.state.pkg.tags.indexOf("map_size=medium") !== -1, "wizard applied the map_size tag");
+  ok(App.state.pkg.description === "A wizard-made package.", "wizard applied the description");
+  // cancel restores the snapshot
+  guideBtn.click();
+  wiz = guideOverlay();
+  var cancelTitle = findAll(guideRow(wiz, "title"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  cancelTitle.value = "Discard Me";
+  (cancelTitle.listeners.input || []).forEach(function (fn) { fn(); });
+  navBtn(wiz, "Cancel").click();
+  ok(guideOverlay() === undefined, "wizard closes on cancel");
+  ok(App.state.pkg.tags.indexOf("title=Wizard Test") !== -1 &&
+     App.state.pkg.tags.indexOf("title=Discard Me") === -1,
+     "cancel restores the pre-wizard state");
+
   // newFromFile: API metadata check
   var fs2 = require("fs");
   var zipBytes = new Uint8Array(fs2.readFileSync(path.join(__dirname, "fixtures", "test.zip")));

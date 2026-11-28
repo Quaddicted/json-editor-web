@@ -33,6 +33,47 @@
 
   var SINGLE_KEYS = ["title", "release_date", "version"];
 
+  // Closed value vocabularies, collected from the existing quaddicted-data
+  // corpus (all 1950 packages via the API, 2026-01). Keys with a small,
+  // stable set of observed values are listed here; anything else stays free
+  // text. Used by the guided entry wizard for dropdowns/checkboxes and
+  // available for future UIs.
+  var KNOWN_VALUES = {
+    game: ["quake"],
+    game_mode: ["singleplayer", "deathmatch", "cooperative", "multiplayer"],
+    type: ["map", "mod", "speedmap", "episode", "mapjam", "contest", "demo",
+      "art", "chainmap", "unfinished", "wad"],
+    map_size: ["tiny", "small", "medium", "large", "huge"],
+    map_layout: ["non-linear", "arena", "maze", "vertical"],
+    mod: ["quoth", "arcanedimensions", "copper", "rubicon", "ad", "alkaline", "snack3"],
+    playstyle: ["horde", "tricks", "hordes", "speedrunning", "nomonsters",
+      "stealth", "jumping", "slaughtermap"],
+    source: ["included"],
+    bsp_format: ["bsp2"],
+    music: ["custom"],
+    exceeds_quake_limits: ["yes"]
+  };
+
+  // Which wizard fields are usually relevant per type. Derived from the
+  // corpus: a field is listed when a large share of the packages of that
+  // type carries the key (see the guided entry plan). Field keys are
+  // interpreted by the wizard's field renderers.
+  var TYPE_PROFILES = {
+    map: ["startmap", "map_size", "map_layout", "theme", "commandline",
+      "exceeds_quake_limits", "mod", "playstyle", "bsp_format"],
+    speedmap: ["startmap", "map_size", "map_layout", "theme", "exceeds_quake_limits"],
+    episode: ["startmap", "commandline", "provides", "version", "theme",
+      "exceeds_quake_limits"],
+    mapjam: ["startmap", "commandline", "map_size", "map_layout", "exceeds_quake_limits"],
+    mod: ["commandline", "startmap", "provides", "version", "music", "bsp_format", "theme"],
+    demo: ["startmap", "commandline"],
+    contest: ["startmap", "commandline"],
+    chainmap: ["startmap", "commandline", "map_size"],
+    unfinished: ["startmap", "commandline", "map_size", "theme"],
+    art: [],
+    wad: []
+  };
+
   function mainKeyOf(tagString) {
     var s = String(tagString);
     var eq = s.indexOf("=");
@@ -54,6 +95,8 @@
     KNOWN_TAGS: KNOWN_TAGS,
     KNOWN_KEYS: KNOWN_KEYS,
     SINGLE_KEYS: SINGLE_KEYS,
+    KNOWN_VALUES: KNOWN_VALUES,
+    TYPE_PROFILES: TYPE_PROFILES,
     mainKeyOf: mainKeyOf,
     infoFor: infoFor
   };

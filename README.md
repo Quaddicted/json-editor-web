@@ -59,6 +59,16 @@ contrast.
   URL hash parameter auto-loads the metadata on page open (the hash is kept in
   sync with the loaded package, so URLs are shareable).
 - **Open JSON file / Paste JSON**: load an existing package JSON.
+- **Guided entry**: a step-by-step wizard for the usual package data —
+  basics (title, author, release_date, description), classification (type and
+  game_mode checkboxes, then fields relevant for the picked types: startmap
+  picked from the scanned archive's maps, map_size dropdown, theme, etc.) and a
+  review with live validation before applying everything to the form. The
+  per-type field selection and the closed value vocabularies (dropdowns/
+  checkboxes) come from the corpus profiles in `js/tagdata.js`
+  (`TYPE_PROFILES` / `KNOWN_VALUES`); Cancel restores the pre-wizard state.
+  The underlying step/widget engine (`runGuide` in `js/app.js`) is reusable
+  for future interactive guides.
 - **Clear / reset everything**: returns the site to a pristine state (package,
   form, raw view, draft, paste panel and PR log; a saved PAT is kept).
 - **Form editor**: Package (bytes and sha256 shown read-only — they come from
