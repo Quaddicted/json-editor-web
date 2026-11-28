@@ -3,6 +3,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
 
 permissions:
@@ -14,19 +16,43 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+env:
+  PREVIEW_ALLOWED_AUTHORS: '["SpiritQuaddicted"]'
+
 jobs:
   deploy:
+    if: github.event_name != 'pull_request' ||
+        github.event.pull_request.user.login == 'SpiritQuaddicted'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Build site with PR previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/stage
+          git archive origin/main | tar -x -C /tmp/stage
+          gh pr list --state open --json number,headRefOid,author > /tmp/prs.json
+          jq -r --argjson allowed "$PREVIEW_ALLOWED_AUTHORS" \
+            '.[] | select(.author.login as $a | $allowed | index($a)) | [.number, .headRefOid] | @tsv' \
+            /tmp/prs.json > /tmp/prs.tsv
+          while IFS=$'\t' read -r num sha; do
+            [ -n "$num" ] || continue
+            echo "Adding preview for PR #$num ($sha)"
+            mkdir -p "/tmp/stage/pr-$num"
+            git fetch origin "refs/pull/$num/head"
+            git archive FETCH_HEAD | tar -x -C "/tmp/stage/pr-$num"
+          done < /tmp/prs.tsv
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: /tmp/stage
       - uses: actions/deploy-pages@v4
         id: deployment
