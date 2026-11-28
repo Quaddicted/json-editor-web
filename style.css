@@ -721,3 +721,7 @@ color: var(--q-danger);
 .guide-review-row {
   margin: 0.15rem 0;
 }
+
+.guide-field .suggest-box {
+  margin: 0.15rem 0 0;
+}

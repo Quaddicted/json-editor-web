@@ -33,6 +33,17 @@
 
   var SINGLE_KEYS = ["title", "release_date", "version"];
 
+  // Open-vocabulary keys with common values, for autocompletion in interactive
+  // UIs. From the corpus (1950 packages): free text stays possible, the list
+  // only offers the most common existing values.
+  var TAG_SUGGESTIONS = {
+    theme: ["base", "medieval", "wizard", "metal", "traps", "castle",
+      "realism", "runic", "mixtex", "bricks", "lava", "temple", "quoth",
+      "industrial", "arcane_dimensions", "exploration", "blue", "secrets",
+      "space", "remix"]
+  };
+
+
   // Closed value vocabularies, collected from the existing quaddicted-data
   // corpus (all 1950 packages via the API, 2026-01). Keys with a small,
   // stable set of observed values are listed here; anything else stays free
@@ -96,6 +107,7 @@
     KNOWN_KEYS: KNOWN_KEYS,
     SINGLE_KEYS: SINGLE_KEYS,
     KNOWN_VALUES: KNOWN_VALUES,
+    TAG_SUGGESTIONS: TAG_SUGGESTIONS,
     TYPE_PROFILES: TYPE_PROFILES,
     mainKeyOf: mainKeyOf,
     infoFor: infoFor

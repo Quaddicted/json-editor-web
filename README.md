@@ -62,8 +62,10 @@ contrast.
 - **Guided entry**: a step-by-step wizard for the usual package data —
   basics (title, author, release_date, description), classification (type and
   game_mode checkboxes, then fields relevant for the picked types: startmap
-  picked from the scanned archive's maps, map_size dropdown, theme, etc.) and a
-  review with live validation before applying everything to the form. The
+  picked from the scanned archive's maps, map_size, theme with autocompletion,
+  etc.) and a review with live validation before applying everything to the
+  form. Single-value fields are combos: the usual corpus values are one click
+  away, and any custom value can be typed directly. The
   per-type field selection and the closed value vocabularies (dropdowns/
   checkboxes) come from the corpus profiles in `js/tagdata.js`
   (`TYPE_PROFILES` / `KNOWN_VALUES`); Cancel restores the pre-wizard state.

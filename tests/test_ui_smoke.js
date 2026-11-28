@@ -529,26 +529,65 @@ function sleep(ms) {
   var mapCb = typeCbs[Tagdata.KNOWN_VALUES.type.indexOf("map")];
   mapCb.checked = true;
   (mapCb.listeners.change || []).forEach(function (fn) { fn(); });
-  var startSel = findAll(guideRow(wiz, "startmap"), function (c) {
-    return c.tagName === "select";
-  })[0];
-  ok(startSel !== undefined, "startmap dropdown rendered for type=map");
-  var startOpts = startSel.children.map(function (o) { return o.value; });
+  function comboInput(field) {
+    return findAll(guideRow(wiz, field), function (c) {
+      return c.tagName === "input" && c.attrs["type"] === "text";
+    })[0];
+  }
+  function comboSuggestions(field) {
+    var row = guideRow(wiz, field);
+    var box = findAll(row, function (c) {
+      return c.attrs["class"] === "suggest-box";
+    })[0];
+    return box ? findAll(box, function (c) {
+      return c.tagName === "button" && c.attrs["class"] === "suggest-item";
+    }).map(function (b) { return b.textContent; }) : [];
+  }
+  var startCombo = comboInput("startmap");
+  ok(startCombo !== undefined, "startmap combo rendered for type=map");
+  (startCombo.listeners.focus || []).forEach(function (fn) { fn(); });
+  var startOpts = comboSuggestions("startmap");
   ok(startOpts.indexOf("start") !== -1 && startOpts.indexOf("mymap") !== -1 &&
      startOpts.indexOf("x") !== -1,
-     "startmap options come from the scanned archive (including nested)");
-  startSel.value = "start";
-  (startSel.listeners.change || []).forEach(function (fn) { fn(); });
+     "startmap suggestions come from the scanned archive (including nested)");
+  startCombo.value = "custom_start";
+  (startCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  ok(App.state.pkg.tags.indexOf("startmap=custom_start") !== -1,
+     "startmap accepts a custom typed value");
+  startCombo.value = "";
+  (startCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  var quakeItem = findAll(guideRow(wiz, "startmap"), function (c) {
+    return c.tagName === "button" && c.textContent === "start";
+  })[0];
+  quakeItem.click();
+  ok(App.state.pkg.tags.indexOf("startmap=start") !== -1,
+     "picking a startmap suggestion applies it");
   var gmCb = findAll(guideRow(wiz, "game_mode"), function (c) {
     return c.tagName === "input" && c.attrs["type"] === "checkbox";
   })[Tagdata.KNOWN_VALUES.game_mode.indexOf("singleplayer")];
   gmCb.checked = true;
   (gmCb.listeners.change || []).forEach(function (fn) { fn(); });
-  var sizeSel = findAll(guideRow(wiz, "map_size"), function (c) {
-    return c.tagName === "select";
-  })[0];
-  sizeSel.value = "medium";
-  (sizeSel.listeners.change || []).forEach(function (fn) { fn(); });
+  var sizeCombo = comboInput("map_size");
+  (sizeCombo.listeners.focus || []).forEach(function (fn) { fn(); });
+  ok(comboSuggestions("map_size").indexOf("medium") !== -1,
+     "map_size suggests the usual values");
+  sizeCombo.value = "medium";
+  (sizeCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  var themeCombo = comboInput("theme");
+  themeCombo.value = "med";
+  (themeCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  var themeSuggests = comboSuggestions("theme");
+  ok(themeSuggests.indexOf("medieval") !== -1 &&
+     themeSuggests.every(function (s) { return s.indexOf("med") === 0; }),
+     "theme autocompletes the typed prefix");
+  themeCombo.value = "base, mi";
+  (themeCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  findAll(guideRow(wiz, "theme"), function (c) {
+    return c.tagName === "button" && c.textContent === "mixtex";
+  })[0].click();
+  ok(App.state.pkg.tags.indexOf("theme=base") !== -1 &&
+     App.state.pkg.tags.indexOf("theme=mixtex") !== -1,
+     "theme suggestion completes only the segment being typed");
   navBtn(wiz, "Next").click();
   // Review lists the entered tags, all passing validation
   var reviewRows = findAll(wiz, function (c) {
@@ -567,6 +606,9 @@ function sleep(ms) {
   ok(App.state.pkg.tags.indexOf("game_mode=singleplayer") !== -1, "wizard applied the game_mode tag");
   ok(App.state.pkg.tags.indexOf("startmap=start") !== -1, "wizard applied the startmap tag");
   ok(App.state.pkg.tags.indexOf("map_size=medium") !== -1, "wizard applied the map_size tag");
+  ok(App.state.pkg.tags.indexOf("theme=base") !== -1 &&
+     App.state.pkg.tags.indexOf("theme=mixtex") !== -1,
+     "wizard applied the theme tags");
   ok(App.state.pkg.description === "A wizard-made package.", "wizard applied the description");
   // cancel restores the snapshot
   guideBtn.click();

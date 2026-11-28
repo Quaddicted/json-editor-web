@@ -1926,6 +1926,64 @@
       input.value = f.get() || "";
       input.addEventListener("input", function () { f.set(input.value); });
       control = input;
+    } else if (f.widget === "combo") {
+      control = h("div", { class: "guide-combo" });
+      var comboInput = h("input", { type: "text" });
+      comboInput.value = f.get() || "";
+      var comboBox = h("div", { class: "suggest-box hidden" });
+      function hideComboBox() {
+        clear(comboBox);
+        comboBox.setAttribute("class", "suggest-box hidden");
+      }
+      function lastSegment(value) {
+        return f.multi ? String(value).split(",").pop().trim() : String(value).trim();
+      }
+      function withLastSegment(value, segment) {
+        if (!f.multi) {
+          return segment;
+        }
+        var parts = String(value).split(",");
+        parts[parts.length - 1] = " " + segment;
+        return parts.join(",").replace(/^,/, "").replace(/^\s+/, "");
+      }
+      function refreshComboBox() {
+        clear(comboBox);
+        var typed = lastSegment(comboInput.value).toLowerCase();
+        var matches = (f.options || []).filter(function (o) {
+          return o.toLowerCase().indexOf(typed) !== -1;
+        });
+        if (matches.length === 0) {
+          comboBox.setAttribute("class", "suggest-box hidden");
+          return;
+        }
+        for (var m = 0; m < matches.length; m++) {
+          (function (value) {
+            comboBox.appendChild(h("button", {
+              type: "button",
+              class: "suggest-item",
+              text: value,
+              onclick: function () {
+                comboInput.value = withLastSegment(comboInput.value, value);
+                f.set(comboInput.value);
+                hideComboBox();
+              }
+            }));
+          })(matches[m]);
+        }
+        comboBox.setAttribute("class", "suggest-box");
+      }
+      comboInput.addEventListener("input", function () {
+        f.set(comboInput.value);
+        refreshComboBox();
+      });
+      comboInput.addEventListener("focus", refreshComboBox);
+      comboInput.addEventListener("keydown", function (e) {
+        if (e && e.key === "Escape") {
+          hideComboBox();
+        }
+      });
+      control.appendChild(comboInput);
+      control.appendChild(comboBox);
     } else if (f.widget === "dropdown") {
       control = h("select", {});
       var opts = [""].concat(f.options || []);
@@ -2057,8 +2115,8 @@
     switch (key) {
       case "startmap":
         return {
-          id: "startmap", label: "startmap", widget: "dropdown", options: bspNamesFromFiles(),
-          hint: "Map names come from the scanned archive.",
+          id: "startmap", label: "startmap", widget: "combo", options: bspNamesFromFiles(),
+          hint: "Suggestions come from the scanned archive; any value can be typed.",
           get: function () { return tagValue("startmap"); },
           set: function (v) { setSingleTag("startmap", v); }
         };
@@ -2071,7 +2129,8 @@
         };
       case "map_size":
         return {
-          id: "map_size", label: "map_size", widget: "dropdown", options: Tagdata.KNOWN_VALUES.map_size,
+          id: "map_size", label: "map_size", widget: "combo", options: Tagdata.KNOWN_VALUES.map_size,
+          hint: "Usual values are suggested; a custom value can be typed.",
           get: function () { return tagValue("map_size"); },
           set: function (v) { setSingleTag("map_size", v); }
         };
@@ -2083,7 +2142,7 @@
         };
       case "theme":
         return {
-          id: "theme", label: "theme", widget: "text",
+          id: "theme", label: "theme", widget: "combo", multi: true, options: Tagdata.TAG_SUGGESTIONS.theme,
           hint: "Several themes: comma separated, e.g. base, medieval, wizard.",
           get: function () { return tagValues("theme").join(", "); },
           set: function (v) { setMultiTag("theme", v); }
@@ -2097,7 +2156,7 @@
         };
       case "mod":
         return {
-          id: "mod", label: "mod (required mod)", widget: "dropdown", options: Tagdata.KNOWN_VALUES.mod,
+          id: "mod", label: "mod (required mod)", widget: "combo", options: Tagdata.KNOWN_VALUES.mod,
           get: function () { return tagValue("mod"); },
           set: function (v) { setSingleTag("mod", v); }
         };
@@ -2109,7 +2168,7 @@
         };
       case "bsp_format":
         return {
-          id: "bsp_format", label: "bsp_format", widget: "dropdown", options: Tagdata.KNOWN_VALUES.bsp_format,
+          id: "bsp_format", label: "bsp_format", widget: "combo", options: Tagdata.KNOWN_VALUES.bsp_format,
           get: function () { return tagValue("bsp_format"); },
           set: function (v) { setSingleTag("bsp_format", v); }
         };
