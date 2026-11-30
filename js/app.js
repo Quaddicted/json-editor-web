@@ -2424,7 +2424,8 @@
   // Resolves which target path each file of the archive gets for a given
   // extractmapping, per the quaddicted-data wiki ("Installation extraction
   // instructions"): the most specific (longest) matching rule wins; exact
-  // file rules rename verbatim; directory rules append only the file name;
+  // file rules rename verbatim; directory rules preserve the sub-path after
+  // the match (/foo -> /fart maps /foo/baz/boop to /fart/baz/boop);
   // null targets and files without a matching rule are not installed.
 
   function normalizeRulePath(p) {
@@ -2435,8 +2436,8 @@
   function resolveExtractTargets(filesObj, extractmapping) {
     var mapping = extractmapping && typeof extractmapping === "object" &&
       !Array.isArray(extractmapping) ? extractmapping : {};
-    var rules = Object.keys(mapping).map(function (from) {
-      return { from: normalizeRulePath(from), raw: mapping[from] };
+    var rules = Object.keys(mapping).map(function (from, index) {
+      return { from: normalizeRulePath(from), raw: mapping[from], number: index + 1 };
     });
     var out = [];
     if (!filesObj || typeof filesObj !== "object" || Array.isArray(filesObj)) {
@@ -2471,15 +2472,23 @@
           rule = best;
           if (best.raw !== null && best.raw !== undefined) {
             var to = String(best.raw);
+            var remainder = best.from === "/" ? src.slice(1) :
+              (best.from.slice(-1) === "/" ? src.slice(best.from.length)
+                : src.slice(best.from.length + 1));
             var toDir = to.slice(-1) === "/" ? to : to + "/";
             if (to === "/") {
               toDir = "/";
             }
-            target = toDir + src.slice(src.lastIndexOf("/") + 1);
+            target = toDir + remainder;
           }
         }
       }
-      out.push({ source: src, target: target, rule: rule ? rule.from : null });
+      out.push({
+        source: src,
+        target: target,
+        rule: rule ? rule.from : null,
+        ruleNumber: rule ? rule.number : null
+      });
     });
     return out;
   }
@@ -2554,7 +2563,7 @@
                   }));
                   row.appendChild(h("span", {
                     class: "em-badge",
-                    text: entry.rule ? "via " + entry.rule : ""
+                    text: entry.rule ? "via rule " + entry.ruleNumber + " (" + entry.rule + ")" : ""
                   }));
                 } else if (entry.rule) {
                   row.appendChild(h("span", { class: "em-file em-ignore", text: entry.source }));
@@ -2590,8 +2599,9 @@
             clear(rulesBox);
             var keys = Object.keys(map);
             for (var k = 0; k < keys.length; k++) {
-              (function (src) {
+              (function (src, number) {
                 var row = h("div", { class: "row em-rule" });
+                row.appendChild(h("span", { class: "em-rule-num", text: number + "." }));
                 var srcInput = h("input", { type: "text", value: src });
                 srcInput.addEventListener("change", function () {
                   var v = srcInput.value;
@@ -2628,7 +2638,7 @@
                   }
                 }));
                 rulesBox.appendChild(row);
-              })(keys[k]);
+              })(keys[k], k + 1);
             }
             var addRow = h("div", { class: "row" });
             addRow.appendChild(h("button", {

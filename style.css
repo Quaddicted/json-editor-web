@@ -805,3 +805,10 @@ button.guide-button:disabled {
 .em-badge-ignore {
   color: var(--q-warn);
 }
+
+.em-rule-num {
+  min-width: 1.1rem;
+  color: var(--q-hint);
+  font-size: 0.9rem;
+  text-align: right;
+}

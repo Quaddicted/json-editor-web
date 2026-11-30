@@ -738,16 +738,33 @@ function sleep(ms) {
   function emFor(src) {
     return res.filter(function (e) { return e.source === src; })[0];
   }
-  ok(emFor("/24h_jam/24h_mukor.lit").target === "/24h_jam/maps/24h_mukor.lit" &&
-     emFor("/24h_jam/24h_mukor.lit").rule === "/",
-     "root rule maps with only the file name appended");
-  ok(emFor("/24h_jam/24hjam.png").target === "/24h_jam/24jam.png",
+  ok(emFor("/24h_jam/24h_mukor.lit").target === "/24h_jam/maps/24h_jam/24h_mukor.lit" &&
+     emFor("/24h_jam/24h_mukor.lit").rule === "/" &&
+     emFor("/24h_jam/24h_mukor.lit").ruleNumber === 1,
+     "root rule preserves the sub-path after the match");
+  ok(emFor("/24h_jam/24hjam.png").target === "/24h_jam/24jam.png" &&
+     emFor("/24h_jam/24hjam.png").ruleNumber === 2,
      "exact file rule renames verbatim and beats the root rule");
   ok(emFor("/24h_jam/env/moonhigh_bk.tga").target === "/24h_jam/gfx/env/moonhigh_bk.tga" &&
-     emFor("/24h_jam/env/moonhigh_bk.tga").rule === "/24h_jam/env/",
+     emFor("/24h_jam/env/moonhigh_bk.tga").rule === "/24h_jam/env/" &&
+     emFor("/24h_jam/env/moonhigh_bk.tga").ruleNumber === 3,
      "most specific directory rule wins");
   ok(emFor("/other.txt").target === "/24h_jam/maps/other.txt",
      "root rule is a catch-all (per the wiki example)");
+  // remainder-preserving examples for directory rules
+  var resId = App.resolveExtractTargets({ "foo/bar": {} }, { "/": "/" });
+  ok(resId[0].target === "/foo/bar",
+     "rule / -> / keeps the sub-path intact (/foo/bar stays /foo/bar)");
+  var resFoo = App.resolveExtractTargets(
+    { "foo/bar": {}, "foo/baz/boop": {} },
+    { "/foo": "/" });
+  ok(resFoo[0].target === "/bar" && resFoo[1].target === "/baz/boop",
+     "rule /foo -> / strips the matched prefix only");
+  var resFart = App.resolveExtractTargets(
+    { "foo/bar": {}, "foo/baz/boop": {} },
+    { "/foo": "/fart" });
+  ok(resFart[0].target === "/fart/bar" && resFart[1].target === "/fart/baz/boop",
+     "rule /foo -> /fart maps into the target with the remainder");
   var resNoMatch = App.resolveExtractTargets({ "docs/readme.txt": {} }, { "/maps/": "/x/" });
   ok(resNoMatch[0].target === null && resNoMatch[0].rule === null,
      "files without a matching rule are not installed");
@@ -792,6 +809,13 @@ function sleep(ms) {
     return c.tagName === "input" && c.attrs["type"] === "text";
   });
   ok(emTargetInputs.length === 2, "editor shows the rule source and target");
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "em-rule-num" && c.textContent === "1.";
+  }).length === 1, "rules are numbered");
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "em-badge" &&
+      c.textContent === "via rule 1 (/maps/)";
+  }).length === 1, "installed file badges show the matching rule number");
   emTargetInputs[1].value = "/mymod/maps2/";
   (emTargetInputs[1].listeners.input || []).forEach(function (fn) { fn(); });
   ok(findAll(emWiz, function (c) {
