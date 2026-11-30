@@ -719,6 +719,94 @@ function sleep(ms) {
   ok(!("extract" in App.state.pkg.install) &&
      JSON.stringify(App.state.pkg.install.extractmapping) === JSON.stringify({ "/old": "/new" }),
      "remove extract button deletes only the legacy extract key");
+
+  // extract mapping resolution: the wiki example
+  var emFiles = {
+    "24h_jam/": {},
+    "24h_jam/24h_mukor.lit": {},
+    "24h_jam/24hjam.png": {},
+    "24h_jam/env/moonhigh_bk.tga": {},
+    "other.txt": {}
+  };
+  var emMap = {
+    "/": "/24h_jam/maps/",
+    "/24h_jam/24hjam.png": "/24h_jam/24jam.png",
+    "/24h_jam/env/": "/24h_jam/gfx/env/"
+  };
+  var res = App.resolveExtractTargets(emFiles, emMap);
+  ok(res.length === 4, "directory entries are not mapped");
+  function emFor(src) {
+    return res.filter(function (e) { return e.source === src; })[0];
+  }
+  ok(emFor("/24h_jam/24h_mukor.lit").target === "/24h_jam/maps/24h_mukor.lit" &&
+     emFor("/24h_jam/24h_mukor.lit").rule === "/",
+     "root rule maps with only the file name appended");
+  ok(emFor("/24h_jam/24hjam.png").target === "/24h_jam/24jam.png",
+     "exact file rule renames verbatim and beats the root rule");
+  ok(emFor("/24h_jam/env/moonhigh_bk.tga").target === "/24h_jam/gfx/env/moonhigh_bk.tga" &&
+     emFor("/24h_jam/env/moonhigh_bk.tga").rule === "/24h_jam/env/",
+     "most specific directory rule wins");
+  ok(emFor("/other.txt").target === "/24h_jam/maps/other.txt",
+     "root rule is a catch-all (per the wiki example)");
+  var resNoMatch = App.resolveExtractTargets({ "docs/readme.txt": {} }, { "/maps/": "/x/" });
+  ok(resNoMatch[0].target === null && resNoMatch[0].rule === null,
+     "files without a matching rule are not installed");
+  var resIgnore = App.resolveExtractTargets({ "a.txt": {}, "sub/b.txt": {} },
+    { "/": null, "/sub/": "/x/" });
+  ok(resIgnore[0].target === null && resIgnore[0].rule === "/",
+     "null target ignores matched files");
+  ok(resIgnore[1].target === "/x/b.txt",
+     "specific rule overrides the ignoring root rule");
+
+  // extract mapping editor GUI
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64),
+    install: { extractmapping: { "/maps/": "/mymod/maps/" } },
+    files: {
+      "maps/a.bsp": { bytes: 1, sha256: "c".repeat(64) },
+      "docs/readme.txt": { bytes: 1, sha256: "d".repeat(64) }
+    }
+  }), { type: "paste", expectedSha256: null, filename: null });
+  var emEditorBtn = findAll(registry["form-pane"], function (c) {
+    return c.tagName === "button" && c.textContent === "Visual extract mapping editor";
+  })[0];
+  ok(emEditorBtn !== undefined, "visual extract mapping editor button rendered");
+  emEditorBtn.click();
+  var emWiz = findAll(document.body, function (c) {
+    return c.attrs["class"] === "guide-overlay";
+  })[0];
+  ok(emWiz !== undefined, "extract mapping editor opens in a modal");
+  var emHits = findAll(emWiz, function (c) {
+    return c.attrs["class"] === "em-file em-hit";
+  });
+  ok(emHits.some(function (c) { return c.textContent === "/maps/a.bsp"; }) &&
+     emHits.some(function (c) { return c.textContent === "/mymod/maps/a.bsp"; }),
+     "matched file shown as installed on both sides");
+  var emMisses = findAll(emWiz, function (c) {
+    return c.attrs["class"] === "em-file em-miss";
+  });
+  ok(emMisses.some(function (c) { return c.textContent === "/docs/readme.txt"; }),
+     "unmatched file shown as not installed");
+  var emTargetInputs = findAll(emWiz, function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  });
+  ok(emTargetInputs.length === 2, "editor shows the rule source and target");
+  emTargetInputs[1].value = "/mymod/maps2/";
+  (emTargetInputs[1].listeners.input || []).forEach(function (fn) { fn(); });
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "em-file em-hit" &&
+      c.textContent === "/mymod/maps2/a.bsp";
+  }).length === 1, "installation preview updates live while editing");
+  findAll(emWiz, function (c) {
+    return c.tagName === "button" && c.textContent === "Finish";
+  })[0].click();
+  ok(findAll(document.body, function (c) {
+    return c.attrs["class"] === "guide-overlay";
+  }).length === 0, "extract mapping editor closes on finish");
+  ok(JSON.stringify(App.state.pkg.install.extractmapping) ===
+     JSON.stringify({ "/maps/": "/mymod/maps2/" }),
+     "edited rule applied to the package");
   ok(findAll(registry["form-pane"], function (c) {
     return c.tagName === "button" && c.attrs["title"] === "Remove install";
   }).length === 0, "no button removes the whole install section");

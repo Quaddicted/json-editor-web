@@ -1335,6 +1335,11 @@
     var mapAdd = h("div", { class: "row" });
     mapAdd.appendChild(h("button", {
       type: "button",
+      text: "Visual extract mapping editor",
+      onclick: openExtractMappingEditor
+    }));
+    mapAdd.appendChild(h("button", {
+      type: "button",
       text: "Add extractmapping",
       onclick: function () {
         if (!state.pkg.install || typeof state.pkg.install !== "object" || Array.isArray(state.pkg.install)) {
@@ -2415,6 +2420,255 @@
     runGuide(spec);
   }
 
+  // ----------------------------------------------- extract mapping editor
+  // Resolves which target path each file of the archive gets for a given
+  // extractmapping, per the quaddicted-data wiki ("Installation extraction
+  // instructions"): the most specific (longest) matching rule wins; exact
+  // file rules rename verbatim; directory rules append only the file name;
+  // null targets and files without a matching rule are not installed.
+
+  function normalizeRulePath(p) {
+    var s = String(p || "");
+    return s.indexOf("/") === 0 ? s : "/" + s;
+  }
+
+  function resolveExtractTargets(filesObj, extractmapping) {
+    var mapping = extractmapping && typeof extractmapping === "object" &&
+      !Array.isArray(extractmapping) ? extractmapping : {};
+    var rules = Object.keys(mapping).map(function (from) {
+      return { from: normalizeRulePath(from), raw: mapping[from] };
+    });
+    var out = [];
+    if (!filesObj || typeof filesObj !== "object" || Array.isArray(filesObj)) {
+      return out;
+    }
+    Object.keys(filesObj).sort().forEach(function (name) {
+      if (!name || name.slice(-1) === "/") {
+        return;
+      }
+      var src = "/" + name;
+      var rule = null;
+      var target = null;
+      for (var i = 0; i < rules.length; i++) {
+        if (rules[i].from === src) {
+          rule = rules[i];
+          break;
+        }
+      }
+      if (rule) {
+        target = rule.raw === null || rule.raw === undefined ? null : String(rule.raw);
+      } else {
+        var best = null;
+        for (var r = 0; r < rules.length; r++) {
+          var dir = rules[r].from.slice(-1) === "/" ? rules[r].from : rules[r].from + "/";
+          if (dir === "/" || src.indexOf(dir) === 0) {
+            if (!best || rules[r].from.length > best.from.length) {
+              best = rules[r];
+            }
+          }
+        }
+        if (best) {
+          rule = best;
+          if (best.raw !== null && best.raw !== undefined) {
+            var to = String(best.raw);
+            var toDir = to.slice(-1) === "/" ? to : to + "/";
+            if (to === "/") {
+              toDir = "/";
+            }
+            target = toDir + src.slice(src.lastIndexOf("/") + 1);
+          }
+        }
+      }
+      out.push({ source: src, target: target, rule: rule ? rule.from : null });
+    });
+    return out;
+  }
+
+  function openExtractMappingEditor() {
+    if (!state.pkg) {
+      setStatus("Load or create a package first; the extract mapping editor fills in its data.");
+      return;
+    }
+    var snapshot = JSON.parse(JSON.stringify(state.pkg));
+    function mapping() {
+      if (!state.pkg.install || typeof state.pkg.install !== "object" ||
+          Array.isArray(state.pkg.install)) {
+        state.pkg.install = {};
+      }
+      if (!state.pkg.install.extractmapping || typeof state.pkg.install.extractmapping !== "object" ||
+          Array.isArray(state.pkg.install.extractmapping)) {
+        state.pkg.install.extractmapping = {};
+      }
+      return state.pkg.install.extractmapping;
+    }
+    var spec = {
+      title: "Extract mapping editor",
+      steps: [{
+        title: "Rules and installation preview",
+        render: function (box, ctx) {
+          var map = mapping();
+          box.appendChild(h("div", {
+            class: "hint",
+            text: "Rules map source paths (leading / = archive root) to target paths " +
+              "(leading / = the Quake directory). The most specific (longest) matching " +
+              "rule wins; directory rules apply only the file name; an empty target " +
+              "ignores the matched files; files without a matching rule are not installed."
+          }));
+          var rulesBox = h("div", { class: "em-rules" });
+          var vizBox = h("div", { class: "em-viz" });
+
+          function renderViz() {
+            clear(vizBox);
+            var entries = resolveExtractTargets(state.pkg.files, mapping());
+            var targetCounts = {};
+            for (var i = 0; i < entries.length; i++) {
+              if (entries[i].target !== null) {
+                targetCounts[entries[i].target] = (targetCounts[entries[i].target] || 0) + 1;
+              }
+            }
+            var installed = 0;
+            for (var c = 0; c < entries.length; c++) {
+              if (entries[c].target !== null) {
+                installed++;
+              }
+            }
+            var grid = h("div", { class: "em-grid" });
+            var left = h("div", { class: "em-col" });
+            left.appendChild(h("h4", { text: "Included files (" + entries.length + ")" }));
+            var right = h("div", { class: "em-col" });
+            right.appendChild(h("h4", { text: "Installation result (" + installed + ")" }));
+            if (entries.length === 0) {
+              left.appendChild(h("div", {
+                class: "hint",
+                text: "No files map. Load or scan an archive to see the installation preview."
+              }));
+            }
+            for (var e = 0; e < entries.length; e++) {
+              (function (entry) {
+                var row = h("div", { class: "em-row" });
+                if (entry.target !== null) {
+                  row.appendChild(h("span", {
+                    class: "em-file em-hit",
+                    text: entry.source,
+                    title: entry.rule ? "via " + entry.rule : ""
+                  }));
+                  row.appendChild(h("span", {
+                    class: "em-badge",
+                    text: entry.rule ? "via " + entry.rule : ""
+                  }));
+                } else if (entry.rule) {
+                  row.appendChild(h("span", { class: "em-file em-ignore", text: entry.source }));
+                  row.appendChild(h("span", { class: "em-badge em-badge-ignore", text: "ignored" }));
+                } else {
+                  row.appendChild(h("span", { class: "em-file em-miss", text: entry.source }));
+                  row.appendChild(h("span", { class: "em-badge em-badge-ignore", text: "not installed" }));
+                }
+                left.appendChild(row);
+              })(entries[e]);
+            }
+            var sortedTargets = entries.filter(function (entry) { return entry.target !== null; })
+              .sort(function (a, b) { return a.target < b.target ? -1 : 1; });
+            for (var t = 0; t < sortedTargets.length; t++) {
+              (function (entry) {
+                var collision = targetCounts[entry.target] > 1;
+                var row = h("div", { class: "em-row" });
+                row.appendChild(h("span", {
+                  class: "em-file " + (collision ? "em-collision" : "em-hit"),
+                  text: entry.target,
+                  title: "from " + entry.source + (collision ? " (multiple files map to this path!)" : "")
+                }));
+                row.appendChild(h("span", { class: "em-badge", text: "from " + entry.source }));
+                right.appendChild(row);
+              })(sortedTargets[t]);
+            }
+            grid.appendChild(left);
+            grid.appendChild(right);
+            vizBox.appendChild(grid);
+          }
+
+          function renderRules() {
+            clear(rulesBox);
+            var keys = Object.keys(map);
+            for (var k = 0; k < keys.length; k++) {
+              (function (src) {
+                var row = h("div", { class: "row em-rule" });
+                var srcInput = h("input", { type: "text", value: src });
+                srcInput.addEventListener("change", function () {
+                  var v = srcInput.value;
+                  if (!v || v === src) {
+                    return;
+                  }
+                  var m = mapping();
+                  var target = m[src];
+                  delete m[src];
+                  m[v] = target;
+                  renderRules();
+                  renderViz();
+                });
+                row.appendChild(srcInput);
+                row.appendChild(h("span", { text: " \u2192 " }));
+                var targetInput = h("input", {
+                  type: "text",
+                  value: map[src] === null || map[src] === undefined ? "" : String(map[src])
+                });
+                targetInput.addEventListener("input", function () {
+                  mapping()[src] = targetInput.value === "" ? null : targetInput.value;
+                  renderViz();
+                });
+                row.appendChild(targetInput);
+                row.appendChild(h("button", {
+                  type: "button",
+                  class: "remove-x",
+                  text: "X",
+                  title: "Remove rule",
+                  onclick: function () {
+                    delete mapping()[src];
+                    renderRules();
+                    renderViz();
+                  }
+                }));
+                rulesBox.appendChild(row);
+              })(keys[k]);
+            }
+            var addRow = h("div", { class: "row" });
+            addRow.appendChild(h("button", {
+              type: "button",
+              text: "Add rule",
+              onclick: function () {
+                var m = mapping();
+                var i = 1;
+                while (m["/source/path" + (i > 1 ? i : "")] !== undefined) {
+                  i++;
+                }
+                m["/source/path" + (i > 1 ? i : "")] = "/target/path";
+                renderRules();
+                renderViz();
+              }
+            }));
+            rulesBox.appendChild(addRow);
+          }
+
+          box.appendChild(rulesBox);
+          box.appendChild(vizBox);
+          renderRules();
+          renderViz();
+        }
+      }],
+      onFinish: function () {
+        renderForm();
+        updateAll();
+        setStatus("Extract mapping editor finished; review the result in the form.");
+      },
+      onCancel: function () {
+        state.pkg = snapshot;
+        renderForm();
+        updateAll();
+        setStatus("Extract mapping editor cancelled; nothing was changed.");
+      }
+    };
+    runGuide(spec);
+  }
+
   // ------------------------------------------------------------------ boot
 
   function wire() {
@@ -2583,6 +2837,7 @@
       state: state,
       copyTagsFromSha: copyTagsFromSha,
       newFromFile: newFromFile,
+      resolveExtractTargets: resolveExtractTargets,
       loadPackageFromText: loadPackageFromText,
       updateAll: updateAll,
       renderForm: renderForm,
