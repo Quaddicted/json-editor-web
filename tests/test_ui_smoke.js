@@ -738,10 +738,10 @@ function sleep(ms) {
   function emFor(src) {
     return res.filter(function (e) { return e.source === src; })[0];
   }
-  ok(emFor("/24h_jam/24h_mukor.lit").target === "/24h_jam/maps/24h_jam/24h_mukor.lit" &&
+  ok(emFor("/24h_jam/24h_mukor.lit").target === "/24h_jam/maps/24h_mukor.lit" &&
      emFor("/24h_jam/24h_mukor.lit").rule === "/" &&
      emFor("/24h_jam/24h_mukor.lit").ruleNumber === 1,
-     "root rule preserves the sub-path after the match");
+     "wiki example: root rule absorbs the duplicated leading directory");
   ok(emFor("/24h_jam/24hjam.png").target === "/24h_jam/24jam.png" &&
      emFor("/24h_jam/24hjam.png").ruleNumber === 2,
      "exact file rule renames verbatim and beats the root rule");
@@ -765,6 +765,12 @@ function sleep(ms) {
     { "/foo": "/fart" });
   ok(resFart[0].target === "/fart/bar" && resFart[1].target === "/fart/baz/boop",
      "rule /foo -> /fart maps into the target with the remainder");
+  var resAbsorb = App.resolveExtractTargets(
+    { "jam/x.bsp": {}, "other/y.bsp": {} },
+    { "/": "/jam/maps/" });
+  ok(resAbsorb[0].target === "/jam/maps/x.bsp" &&
+     resAbsorb[1].target === "/jam/maps/other/y.bsp",
+     "leading remainder directory absorbed only when the target begins with it");
   var resNoMatch = App.resolveExtractTargets({ "docs/readme.txt": {} }, { "/maps/": "/x/" });
   ok(resNoMatch[0].target === null && resNoMatch[0].rule === null,
      "files without a matching rule are not installed");
