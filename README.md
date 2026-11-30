@@ -21,7 +21,10 @@ it, and all ongoing development continues here.** This is a static page; there i
   `'unsafe-inline'` nor a hash. Script sources remain strictly `'self'`.
 
 The CodeMirror 6 bundle in `js/vendor/codemirror6.bundle.js` was built with
-esbuild from `codemirror` (basicSetup, EditorView) and `@codemirror/lang-json`:
+esbuild from `codemirror` (basicSetup, EditorView), `@codemirror/lang-json`,
+plus `@codemirror/language` (`HighlightStyle`, `syntaxHighlighting`) and
+`@lezer/highlight` (`tags`) for the JSON token colors defined in `js/app.js`
+(`jsonHighlightStyle`):
 `esbuild cm6-entry.mjs --bundle --format=iife --global-name=QeCM --minify`.
 
 ## Usage

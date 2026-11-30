@@ -96,7 +96,22 @@ FakeView.prototype.dispatch = function (tr) {
   this.state = { doc: { length: text.length, toString: function () { return text; } } };
 };
 FakeView.prototype.focus = function () {};
-globalThis.QeCM = { EditorView: FakeView, basicSetup: {}, json: function () { return {}; } };
+var highlightSpecs = null;
+globalThis.QeCM = {
+  EditorView: FakeView,
+  basicSetup: {},
+  json: function () { return {}; },
+  tags: { string: { id: "string" }, number: { id: "number" }, bool: { id: "bool" },
+    null: { id: "null" }, propertyName: { id: "propertyName" },
+    keyword: { id: "keyword" }, comment: { id: "comment" }, invalid: { id: "invalid" } },
+  HighlightStyle: {
+    define: function (specs) {
+      highlightSpecs = specs;
+      return { specs: specs };
+    }
+  },
+  syntaxHighlighting: function (hs) { return { highlight: hs }; }
+};
 
 var App = require("../js/app.js");
 
@@ -120,6 +135,19 @@ function sleep(ms) {
   var loaded = App.loadPackageFromText(validPkg, { type: "paste", expectedSha256: null, filename: null });
   ok(loaded === true, "paste flow loads package");
   ok(App.state.pkg && App.state.pkg.bytes === 42, "state.pkg populated");
+  ok(Array.isArray(highlightSpecs) && highlightSpecs.length > 0,
+     "JSON editor defines a proper CM HighlightStyle for token colors");
+  var specFor = function (id) {
+    return (highlightSpecs || []).filter(function (s) {
+      return Array.isArray(s.tag) && s.tag.some(function (t) { return t.id === id; }) ||
+        (s.tag && s.tag.id === id);
+    })[0];
+  };
+  ok(specFor("string") && specFor("string").color === "var(--q-gold-bright)" &&
+     specFor("number") && specFor("number").color === "var(--q-gold-bright)",
+     "string and number tokens highlighted in gold-bright");
+  ok(specFor("propertyName") && specFor("propertyName").color === "var(--q-text-bright)",
+     "property names highlighted bright");
   var re = App.getRawEditor();
   ok(re !== null, "raw editor adapter exists");
   ok(re.getValue() === App.canonicalText(), "raw editor synced with canonical text");

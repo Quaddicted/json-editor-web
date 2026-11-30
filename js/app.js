@@ -145,24 +145,48 @@
   var rawEditor = null;
   var syncingFromRaw = false;
 
+  function jsonHighlightStyle(CM) {
+    // Token colors for the raw JSON editor, from the quaddicted palette.
+    // CM6 tags tokens with generated classes; a proper HighlightStyle is the
+    // supported way to color them.
+    if (!CM || !CM.HighlightStyle || !CM.tags || !CM.syntaxHighlighting) {
+      return null;
+    }
+    var T = CM.tags;
+    return CM.syntaxHighlighting(CM.HighlightStyle.define([
+      { tag: [T.string, T.number], color: "var(--q-gold-bright)" },
+      { tag: T.bool, color: "var(--q-gold)" },
+      { tag: T.null, color: "var(--q-warn)" },
+      { tag: T.propertyName, color: "var(--q-text-bright)" },
+      { tag: T.keyword, color: "#ffffff" },
+      { tag: T.comment, color: "var(--q-hint)" },
+      { tag: T.invalid, color: "var(--q-danger)" }
+    ]));
+  }
+
   function setupRawEditor() {
     // the vendored CodeMirror 6 bundle is always available
     var host = $("raw-cm");
     var CM = root.QeCM;
     var suppress = false;
+    var extensions = [
+      CM.basicSetup,
+      CM.json(),
+      CM.EditorView.lineWrapping,
+      CM.EditorView.updateListener.of(function (update) {
+        if (update.docChanged && !suppress) {
+          onRawInput();
+        }
+      })
+    ];
+    var highlight = jsonHighlightStyle(CM);
+    if (highlight) {
+      extensions.push(highlight);
+    }
     var view = new CM.EditorView({
       doc: "",
       parent: host,
-      extensions: [
-        CM.basicSetup,
-        CM.json(),
-        CM.EditorView.lineWrapping,
-        CM.EditorView.updateListener.of(function (update) {
-          if (update.docChanged && !suppress) {
-            onRawInput();
-          }
-        })
-      ]
+      extensions: extensions
     });
     rawEditor = {
       getValue: function () { return view.state.doc.toString(); },
