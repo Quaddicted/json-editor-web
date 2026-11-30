@@ -51,9 +51,11 @@
   // available for future UIs.
   var KNOWN_VALUES = {
     game: ["quake"],
-    game_mode: ["singleplayer", "deathmatch", "cooperative", "multiplayer"],
+    game_mode: ["singleplayer", "deathmatch", "cooperative", "multiplayer",
+      "capture-the-flag"],
     type: ["map", "mod", "speedmap", "episode", "mapjam", "contest", "demo",
-      "art", "chainmap", "unfinished", "wad"],
+      "art", "chainmap", "wad", "engine", "tool", "compilation", "standalone",
+      "game", "total-conversion", "partial-conversion"],
     map_size: ["tiny", "small", "medium", "large", "huge"],
     map_layout: ["non-linear", "arena", "maze", "vertical"],
     mod: ["quoth", "arcanedimensions", "copper", "rubicon", "ad", "alkaline", "snack3"],
@@ -71,16 +73,21 @@
   // interpreted by the wizard's field renderers.
   var TYPE_PROFILES = {
     map: ["startmap", "map_size", "map_layout", "theme", "commandline",
-      "exceeds_quake_limits", "mod", "playstyle", "bsp_format"],
+      "exceeds_quake_limits", "mod", "playstyle"],
     speedmap: ["startmap", "map_size", "map_layout", "theme", "exceeds_quake_limits"],
-    episode: ["startmap", "commandline", "provides", "version", "theme",
-      "exceeds_quake_limits"],
+    episode: ["startmap", "commandline", "theme", "exceeds_quake_limits"],
     mapjam: ["startmap", "commandline", "map_size", "map_layout", "exceeds_quake_limits"],
-    mod: ["commandline", "startmap", "provides", "version", "music", "bsp_format", "theme"],
+    mod: ["commandline", "startmap", "theme"],
     demo: ["startmap", "commandline"],
     contest: ["startmap", "commandline"],
     chainmap: ["startmap", "commandline", "map_size"],
-    unfinished: ["startmap", "commandline", "map_size", "theme"],
+    compilation: ["startmap", "commandline", "map_size", "theme"],
+    standalone: ["commandline", "startmap", "theme"],
+    game: ["commandline", "startmap", "theme"],
+    "total-conversion": ["commandline", "startmap", "theme"],
+    "partial-conversion": ["commandline", "startmap", "theme", "mod"],
+    engine: [],
+    tool: [],
     art: [],
     wad: []
   };

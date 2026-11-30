@@ -1919,8 +1919,22 @@
     if (f.widget === "textarea") {
       var ta = h("textarea", { rows: "4" });
       ta.value = f.get() || "";
-      ta.addEventListener("input", function () { f.set(ta.value); });
-      control = ta;
+      var mdPreview = null;
+      if (f.markdown) {
+        mdPreview = h("div", { class: "md-preview" });
+        renderMarkdown(mdPreview, ta.value);
+      }
+      ta.addEventListener("input", function () {
+        f.set(ta.value);
+        if (mdPreview) {
+          renderMarkdown(mdPreview, ta.value);
+        }
+      });
+      control = h("div", { class: "guide-desc-col" }, ta);
+      if (mdPreview) {
+        control.appendChild(h("div", { class: "hint", text: "Markdown preview:" }));
+        control.appendChild(mdPreview);
+      }
     } else if (f.widget === "text") {
       var input = h("input", { type: "text" });
       input.value = f.get() || "";
@@ -2108,29 +2122,27 @@
   // profiles in Tagdata (KNOWN_VALUES / TYPE_PROFILES).
 
   var GUIDE_FIELD_ORDER = ["startmap", "commandline", "map_size", "map_layout",
-    "theme", "exceeds_quake_limits", "mod", "playstyle", "bsp_format",
-    "music", "source", "provides", "version"];
+    "theme", "exceeds_quake_limits", "mod", "playstyle", "source"];
 
   function guideFieldSpec(key) {
     switch (key) {
       case "startmap":
         return {
-          id: "startmap", label: "startmap", widget: "combo", options: bspNamesFromFiles(),
-          hint: "Suggestions come from the scanned archive; any value can be typed.",
-          get: function () { return tagValue("startmap"); },
-          set: function (v) { setSingleTag("startmap", v); }
+          id: "startmap", label: "startmap", widget: "combo", multi: true, options: bspNamesFromFiles(),
+          hint: "Several maps: comma separated. Suggestions come from the scanned archive.",
+          get: function () { return tagValues("startmap").join(", "); },
+          set: function (v) { setMultiTag("startmap", v); }
         };
       case "commandline":
         return {
           id: "commandline", label: "commandline", widget: "text",
-          hint: "e.g. -game copper",
+          hint: "e.g. -game quoth",
           get: function () { return tagValue("commandline"); },
           set: function (v) { setSingleTag("commandline", v); }
         };
       case "map_size":
         return {
           id: "map_size", label: "map_size", widget: "combo", options: Tagdata.KNOWN_VALUES.map_size,
-          hint: "Usual values are suggested; a custom value can be typed.",
           get: function () { return tagValue("map_size"); },
           set: function (v) { setSingleTag("map_size", v); }
         };
@@ -2157,6 +2169,8 @@
       case "mod":
         return {
           id: "mod", label: "mod (required mod)", widget: "combo", options: Tagdata.KNOWN_VALUES.mod,
+          hint: "General information only. Tool-assisted installation and " +
+            "launching requires a dependency tag to be specified instead.",
           get: function () { return tagValue("mod"); },
           set: function (v) { setSingleTag("mod", v); }
         };
@@ -2166,38 +2180,12 @@
           has: function (v) { return hasTagValue("playstyle", v); },
           set: function (v, on) { toggleTagValue("playstyle", v, on); }
         };
-      case "bsp_format":
-        return {
-          id: "bsp_format", label: "bsp_format", widget: "combo", options: Tagdata.KNOWN_VALUES.bsp_format,
-          get: function () { return tagValue("bsp_format"); },
-          set: function (v) { setSingleTag("bsp_format", v); }
-        };
-      case "music":
-        return {
-          id: "music", label: "music", widget: "toggle",
-          hint: "Custom soundtrack included.",
-          has: function () { return hasTagValue("music", "custom"); },
-          set: function (on) { toggleTagValue("music", "custom", on); }
-        };
       case "source":
         return {
           id: "source", label: "source (included)", widget: "toggle",
           hint: "Source files are included in the archive.",
           has: function () { return hasTagValue("source", "included"); },
           set: function (on) { toggleTagValue("source", "included", on); }
-        };
-      case "provides":
-        return {
-          id: "provides", label: "provides", widget: "text",
-          hint: "e.g. 'quoth=2.2'",
-          get: function () { return tagValue("provides"); },
-          set: function (v) { setSingleTag("provides", v); }
-        };
-      case "version":
-        return {
-          id: "version", label: "version", widget: "text",
-          get: function () { return tagValue("version"); },
-          set: function (v) { setSingleTag("version", v); }
         };
       default:
         return null;
@@ -2280,9 +2268,27 @@
               set: function (v) { setSingleTag("release_date", v); }
             },
             {
-              id: "description", label: "description", widget: "textarea",
+              id: "description", label: "description", widget: "textarea", markdown: true,
               get: function () { return state.pkg.description || ""; },
               set: function (v) { setPkg("description", v || null); }
+            },
+            {
+              id: "link:homepage", label: "link:homepage", widget: "text",
+              hint: "URL of the homepage.",
+              get: function () { return tagValue("link:homepage"); },
+              set: function (v) { setSingleTag("link:homepage", v); }
+            },
+            {
+              id: "link:review", label: "link:review", widget: "text",
+              hint: "URL of a review, or a markdown link [title](url).",
+              get: function () { return tagValue("link:review"); },
+              set: function (v) { setSingleTag("link:review", v); }
+            },
+            {
+              id: "link", label: "link", widget: "text",
+              hint: "Any other link: plain URL or markdown link [title](url).",
+              get: function () { return tagValue("link"); },
+              set: function (v) { setSingleTag("link", v); }
             }
           ]
         },

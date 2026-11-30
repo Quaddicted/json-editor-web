@@ -471,6 +471,20 @@ function sleep(ms) {
      "Tagdata exposes closed value vocabularies");
   ok(Tagdata.TYPE_PROFILES.map.indexOf("startmap") !== -1,
      "Tagdata exposes per-type field profiles");
+  ["engine", "tool", "compilation", "standalone", "game",
+   "total-conversion", "partial-conversion"].forEach(function (ty) {
+    ok(Tagdata.KNOWN_VALUES.type.indexOf(ty) !== -1 && !!Tagdata.TYPE_PROFILES[ty],
+       "new type offered: " + ty);
+  });
+  ok(Tagdata.KNOWN_VALUES.type.indexOf("unfinished") === -1 &&
+     !("unfinished" in Tagdata.TYPE_PROFILES), "type unfinished removed");
+  ok(Tagdata.KNOWN_VALUES.game_mode.indexOf("capture-the-flag") !== -1,
+     "game_mode capture-the-flag offered");
+  ["bsp_format", "music", "provides", "version"].forEach(function (field) {
+    ok(!Object.keys(Tagdata.TYPE_PROFILES).some(function (ty) {
+      return Tagdata.TYPE_PROFILES[ty].indexOf(field) !== -1;
+    }), "wizard field removed from all profiles: " + field);
+  });
   var guideBtn = registry["btn-guide"];
   ok(guideBtn !== undefined, "guided entry button in the toolbar");
   App.state.pkg = null;
@@ -517,8 +531,28 @@ function sleep(ms) {
   var descTa = findAll(guideRow(wiz, "description"), function (c) {
     return c.tagName === "textarea";
   })[0];
+  descTa.value = "A **bold** wizard-made package.";
+  (descTa.listeners.input || []).forEach(function (fn) { fn(); });
+  ok(findAll(guideRow(wiz, "description"), function (c) {
+    return c.tagName === "strong" && c.textContent === "bold";
+  }).length === 1, "guided entry shows a live markdown preview");
   descTa.value = "A wizard-made package.";
   (descTa.listeners.input || []).forEach(function (fn) { fn(); });
+  var homeInput = findAll(guideRow(wiz, "link:homepage"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  homeInput.value = "https://www.example.com/wizard";
+  (homeInput.listeners.input || []).forEach(function (fn) { fn(); });
+  var reviewInput = findAll(guideRow(wiz, "link:review"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  reviewInput.value = "https://www.example.com/review";
+  (reviewInput.listeners.input || []).forEach(function (fn) { fn(); });
+  var anyLinkInput = findAll(guideRow(wiz, "link"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  anyLinkInput.value = "https://www.example.com/other";
+  (anyLinkInput.listeners.input || []).forEach(function (fn) { fn(); });
   navBtn(wiz, "Next").click();
   // Classification: type checkboxes drive the dynamic fields
   var typeCbs = findAll(guideRow(wiz, "type"), function (c) {
@@ -562,6 +596,11 @@ function sleep(ms) {
   quakeItem.click();
   ok(App.state.pkg.tags.indexOf("startmap=start") !== -1,
      "picking a startmap suggestion applies it");
+  startCombo.value = "start, mymap";
+  (startCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  ok(App.state.pkg.tags.indexOf("startmap=start") !== -1 &&
+     App.state.pkg.tags.indexOf("startmap=mymap") !== -1,
+     "multiple startmap tags supported");
   var gmCb = findAll(guideRow(wiz, "game_mode"), function (c) {
     return c.tagName === "input" && c.attrs["type"] === "checkbox";
   })[Tagdata.KNOWN_VALUES.game_mode.indexOf("singleplayer")];
@@ -610,6 +649,12 @@ function sleep(ms) {
      App.state.pkg.tags.indexOf("theme=mixtex") !== -1,
      "wizard applied the theme tags");
   ok(App.state.pkg.description === "A wizard-made package.", "wizard applied the description");
+  ok(App.state.pkg.tags.indexOf("link:homepage=https://www.example.com/wizard") !== -1,
+     "wizard applied the link:homepage tag");
+  ok(App.state.pkg.tags.indexOf("link:review=https://www.example.com/review") !== -1,
+     "wizard applied the link:review tag");
+  ok(App.state.pkg.tags.indexOf("link=https://www.example.com/other") !== -1,
+     "wizard applied the generic link tag");
   // cancel restores the snapshot
   guideBtn.click();
   wiz = guideOverlay();
@@ -623,7 +668,6 @@ function sleep(ms) {
   ok(App.state.pkg.tags.indexOf("title=Wizard Test") !== -1 &&
      App.state.pkg.tags.indexOf("title=Discard Me") === -1,
      "cancel restores the pre-wizard state");
-
   // newFromFile: API metadata check
   var fs2 = require("fs");
   var zipBytes = new Uint8Array(fs2.readFileSync(path.join(__dirname, "fixtures", "test.zip")));
