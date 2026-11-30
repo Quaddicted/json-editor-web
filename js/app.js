@@ -589,6 +589,25 @@
     if (reloadMetaBtn) {
       reloadMetaBtn.disabled = !(state.pkg && Validate.isValidSha256(state.pkg.sha256));
     }
+    var guideBtn = $("btn-guide");
+    if (guideBtn) {
+      guideBtn.disabled = !state.pkg;
+    }
+    var patIn = $("inp-pat");
+    var patStored = false;
+    try {
+      patStored = !!root.localStorage.getItem(PAT_KEY);
+    } catch (e) {
+      /* storage unavailable */
+    }
+    var btnSavePat = $("btn-save-pat");
+    if (btnSavePat) {
+      btnSavePat.disabled = !(patIn && patIn.value.trim());
+    }
+    var btnForgetPat = $("btn-forget-pat");
+    if (btnForgetPat) {
+      btnForgetPat.disabled = !patStored;
+    }
   }
 
   function updateAll() {
@@ -1833,6 +1852,7 @@
     try {
       root.localStorage.setItem(PAT_KEY, patInput.value);
       setStatus("PAT saved in this browser's localStorage.");
+      updateButtons();
     } catch (e) {
       setStatus("Could not save PAT: " + e.message);
     }
@@ -1849,6 +1869,7 @@
       patInput.value = "";
     }
     setStatus("PAT removed from localStorage.");
+    updateButtons();
   }
 
   // ------------------------------------------------------- tag access
@@ -2319,19 +2340,22 @@
             },
             {
               id: "link:homepage", label: "link:homepage", widget: "combo", multi: true,
-              hint: "URL of the homepage; several links: comma separated.",
+              hint: "URL of the homepage. Several links: comma separated; " +
+                "each becomes its own tag.",
               get: function () { return tagValues("link:homepage").join(", "); },
               set: function (v) { setMultiTag("link:homepage", v); }
             },
             {
               id: "link:review", label: "link:review", widget: "combo", multi: true,
-              hint: "URL of a review, or a markdown link [title](url); several: comma separated.",
+              hint: "URL of a review, or a markdown link [title](url). " +
+                "Several: comma separated; each becomes its own tag.",
               get: function () { return tagValues("link:review").join(", "); },
               set: function (v) { setMultiTag("link:review", v); }
             },
             {
               id: "link", label: "link", widget: "combo", multi: true,
-              hint: "Any other link: plain URL or markdown link [title](url); several: comma separated.",
+              hint: "Any other link: plain URL or markdown link [title](url). " +
+                "Several: comma separated; each becomes its own tag.",
               get: function () { return tagValues("link").join(", "); },
               set: function (v) { setMultiTag("link", v); }
             }
@@ -2485,6 +2509,10 @@
     var btnForgetPat = $("btn-forget-pat");
     if (btnForgetPat) {
       btnForgetPat.addEventListener("click", forgetPat);
+    }
+    var patField = $("inp-pat");
+    if (patField) {
+      patField.addEventListener("input", updateButtons);
     }
     var qdTitleIn = $("inp-qd-title");
     if (qdTitleIn) {

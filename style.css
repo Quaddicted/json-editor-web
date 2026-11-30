@@ -600,6 +600,20 @@ body {
 
 /* ------------------------------------------------------- guided entry */
 
+.guide-field {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.6rem;
+  background: var(--q-panel-2);
+  border: 1px solid var(--q-bevel-light);
+  border-radius: 3px;
+}
+
+.guide-nav {
+  border-top: 1px solid var(--q-bevel-light);
+  padding-top: 0.6rem;
+  margin-top: 0.8rem;
+}
+
 .guide-overlay {
   position: fixed;
   inset: 0;
@@ -630,10 +644,6 @@ body {
 .guide-body h3 {
   margin: 0.2rem 0 0.6rem;
   font-size: 1rem;
-}
-
-.guide-field {
-  margin: 0.4rem 0;
 }
 
 .guide-field > label {
@@ -671,7 +681,7 @@ body {
 }
 
 .guide-nav {
-  margin-top: 0.8rem;
+  margin-top: 0.2rem;
   justify-content: flex-end;
 }
 
@@ -693,7 +703,7 @@ body {
 .guide-row {
   margin: 0.5rem 0 0.6rem;
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
 }
 
 button.guide-button {
@@ -702,8 +712,9 @@ button.guide-button {
   padding: 0.45rem 1.2rem;
   color: var(--q-bg);
   background: var(--q-gold);
-  border: 2px solid var(--q-gold-bright);
-  border-radius: 4px;
+  border: 2px solid;
+  border-color: var(--q-gold-bright) var(--q-gold) var(--q-gold) var(--q-gold-bright);
+  border-radius: 3px;
   box-shadow: 2px 2px 0 #0a0806;
   text-shadow: none;
 }
@@ -712,4 +723,9 @@ button.guide-button:hover:not(:disabled) {
   background: var(--q-gold-bright);
   color: var(--q-bg);
   text-shadow: none;
+}
+
+button.guide-button:disabled {
+  filter: grayscale(0.7);
+  opacity: 0.6;
 }

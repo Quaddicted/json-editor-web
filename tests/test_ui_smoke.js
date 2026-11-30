@@ -519,6 +519,9 @@ function sleep(ms) {
      /<div class="guide-row">\s*<button type="button" id="btn-guide" class="guide-button">/.test(html),
      "guided entry button has its own prominent row");
   App.state.pkg = null;
+  App.updateAll();
+  ok(registry["btn-guide"].disabled === true,
+     "guided entry button disabled without a package");
   guideBtn.click();
   ok(findAll(document.body, function (c) { return c.attrs["class"] === "guide-overlay"; }).length === 0,
      "wizard refuses to open without a package");
@@ -533,6 +536,8 @@ function sleep(ms) {
       "inner.zip": { bytes: 3, sha256: "e".repeat(64), files: { "x.bsp": { bytes: 4, sha256: "f".repeat(64) } } }
     }
   }), { type: "paste", expectedSha256: null, filename: null });
+  ok(registry["btn-guide"].disabled === false,
+     "guided entry button enabled with a package loaded");
   guideBtn.click();
   function guideOverlay() {
     return findAll(document.body, function (c) {
@@ -1045,6 +1050,24 @@ function sleep(ms) {
   ok(findAll(tagRowEl, function (c) {
     return c.attrs["class"] === "suggest-box";
   }).length === 0, "Escape hides the suggestion box");
+
+  // PAT button enable states
+  App.updateAll();
+  ok(registry["btn-save-pat"].disabled === true,
+     "save PAT disabled while no PAT is entered");
+  ok(registry["btn-forget-pat"].disabled === true,
+     "forget PAT disabled while no PAT is stored");
+  registry["inp-pat"].value = "ghp_testtoken";
+  (registry["inp-pat"].listeners.input || []).forEach(function (fn) { fn(); });
+  ok(registry["btn-save-pat"].disabled === false,
+     "save PAT enabled after entering a PAT");
+  registry["btn-save-pat"].click();
+  ok(registry["btn-forget-pat"].disabled === false,
+     "forget PAT enabled after a PAT was saved");
+  registry["btn-forget-pat"].click();
+  ok(registry["btn-forget-pat"].disabled === true &&
+     registry["btn-save-pat"].disabled === true,
+     "PAT buttons disabled again after forgetting");
 
   // submit via quaddicted.com/db/json_upload (no PAT)
   var qdTitleIn = registry["inp-qd-title"];
