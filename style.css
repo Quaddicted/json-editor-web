@@ -594,43 +594,138 @@ body {
   color: var(--q-text);
 }
 
-/* JSON syntax token colors, from the quaddicted.com palette
- *  (all pairs verified >= 4.5:1 on the --q-inset editor background) */
-#raw-cm .cm-string {
-/* quaddicted link color #CCCC99: strings */
-color: #cccc99;
+/* JSON syntax token colors live in jsonHighlightStyle() in js/app.js:
+ * CM6 gives tokens style-mod generated classes, so a CSS override here
+ * cannot reach them. A proper CM HighlightStyle colors them instead. */
+
+/* ------------------------------------------------------- guided entry */
+
+.guide-field {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.6rem;
+  background: var(--q-panel-2);
+  border: 1px solid var(--q-bevel-light);
+  border-radius: 3px;
 }
 
-#raw-cm .cm-number {
-/* gold: numbers */
-color: var(--q-gold-bright);
+.guide-nav {
+  border-top: 1px solid var(--q-bevel-light);
+  padding-top: 0.6rem;
+  margin-top: 0.8rem;
 }
 
-#raw-cm .cm-bool {
-/* quaddicted "true": gold */
-color: var(--q-gold);
+.guide-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 100;
 }
 
-#raw-cm .cm-null {
-/* null: warning amber */
-color: var(--q-warn);
+.guide-panel {
+  background: var(--q-panel);
+  border: 2px solid var(--q-bevel-light);
+  box-shadow: 3px 3px 2px #0a0806;
+  border-radius: 3px;
+  padding: 1rem 1.2rem;
+  width: 34rem;
+  max-width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
 }
 
-#raw-cm .cm-property {
-/* property names: cream body text */
-color: var(--q-text-bright);
+.guide-panel h2 {
+  margin: 0 0 0.5rem;
 }
 
-#raw-cm .cm-keyword {
-/* keywords: bright cream */
-color: #ffffff;
+.guide-body h3 {
+  margin: 0.2rem 0 0.6rem;
+  font-size: 1rem;
 }
 
-#raw-cm .cm-comment {
-/* comments: hint olive */
-color: var(--q-hint);
+.guide-field > label {
+  display: block;
+  color: var(--q-hint);
+  font-size: 0.95rem;
+  min-width: 6.5rem;
 }
 
-#raw-cm .cm-invalid {
-color: var(--q-danger);
+.guide-field input[type="text"],
+.guide-field textarea,
+.guide-field select {
+  font: inherit;
+  color: var(--q-text-bright);
+  background: var(--q-inset);
+  border: 2px solid;
+  border-color: var(--q-bevel-dark) var(--q-bevel-light) var(--q-bevel-light) var(--q-bevel-dark);
+  border-radius: 2px;
+  padding: 0.3rem 0.45rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.guide-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  margin: 0.2rem 0;
+}
+
+.guide-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.guide-nav {
+  margin-top: 0.2rem;
+  justify-content: flex-end;
+}
+
+.guide-review {
+  margin: 0.3rem 0;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.guide-review-row {
+  margin: 0.15rem 0;
+}
+
+.guide-field .suggest-box {
+  margin: 0.15rem 0 0;
+}
+
+/* the guided entry call-to-action gets its own prominent row */
+.guide-row {
+  margin: 0.5rem 0 0.6rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+button.guide-button {
+  font-size: 1.05rem;
+  font-weight: bold;
+  padding: 0.45rem 1.2rem;
+  color: var(--q-bg);
+  background: var(--q-gold);
+  border: 2px solid;
+  border-color: var(--q-gold-bright) var(--q-gold) var(--q-gold) var(--q-gold-bright);
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 #0a0806;
+  text-shadow: none;
+}
+
+button.guide-button:hover:not(:disabled) {
+  background: var(--q-gold-bright);
+  color: var(--q-bg);
+  text-shadow: none;
+}
+
+button.guide-button:disabled {
+  filter: grayscale(0.7);
+  opacity: 0.6;
 }

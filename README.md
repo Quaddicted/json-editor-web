@@ -21,7 +21,10 @@ it, and all ongoing development continues here.** This is a static page; there i
   `'unsafe-inline'` nor a hash. Script sources remain strictly `'self'`.
 
 The CodeMirror 6 bundle in `js/vendor/codemirror6.bundle.js` was built with
-esbuild from `codemirror` (basicSetup, EditorView) and `@codemirror/lang-json`:
+esbuild from `codemirror` (basicSetup, EditorView), `@codemirror/lang-json`,
+plus `@codemirror/language` (`HighlightStyle`, `syntaxHighlighting`) and
+`@lezer/highlight` (`tags`) for the JSON token colors defined in `js/app.js`
+(`jsonHighlightStyle`):
 `esbuild cm6-entry.mjs --bundle --format=iife --global-name=QeCM --minify`.
 
 ## Usage
@@ -59,6 +62,18 @@ contrast.
   URL hash parameter auto-loads the metadata on page open (the hash is kept in
   sync with the loaded package, so URLs are shareable).
 - **Open JSON file / Paste JSON**: load an existing package JSON.
+- **Guided entry**: a step-by-step wizard for the usual package data —
+  basics (title, author, release_date, description), classification (type and
+  game_mode checkboxes, then fields relevant for the picked types: startmap
+  picked from the scanned archive's maps, map_size, theme with autocompletion,
+  etc.) and a review with live validation before applying everything to the
+  form. Single-value fields are combos: the usual corpus values are one click
+  away, and any custom value can be typed directly. The
+  per-type field selection and the closed value vocabularies (dropdowns/
+  checkboxes) come from the corpus profiles in `js/tagdata.js`
+  (`TYPE_PROFILES` / `KNOWN_VALUES`); Cancel restores the pre-wizard state.
+  The underlying step/widget engine (`runGuide` in `js/app.js`) is reusable
+  for future interactive guides.
 - **Clear / reset everything**: returns the site to a pristine state (package,
   form, raw view, draft, paste panel and PR log; a saved PAT is kept).
 - **Form editor**: Package (bytes and sha256 shown read-only — they come from

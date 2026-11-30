@@ -145,24 +145,48 @@
   var rawEditor = null;
   var syncingFromRaw = false;
 
+  function jsonHighlightStyle(CM) {
+    // Token colors for the raw JSON editor, from the quaddicted palette.
+    // CM6 tags tokens with generated classes; a proper HighlightStyle is the
+    // supported way to color them.
+    if (!CM || !CM.HighlightStyle || !CM.tags || !CM.syntaxHighlighting) {
+      return null;
+    }
+    var T = CM.tags;
+    return CM.syntaxHighlighting(CM.HighlightStyle.define([
+      { tag: [T.string, T.number], color: "var(--q-gold-bright)" },
+      { tag: T.bool, color: "var(--q-gold)" },
+      { tag: T.null, color: "var(--q-warn)" },
+      { tag: T.propertyName, color: "var(--q-text-bright)" },
+      { tag: T.keyword, color: "#ffffff" },
+      { tag: T.comment, color: "var(--q-hint)" },
+      { tag: T.invalid, color: "var(--q-danger)" }
+    ]));
+  }
+
   function setupRawEditor() {
     // the vendored CodeMirror 6 bundle is always available
     var host = $("raw-cm");
     var CM = root.QeCM;
     var suppress = false;
+    var extensions = [
+      CM.basicSetup,
+      CM.json(),
+      CM.EditorView.lineWrapping,
+      CM.EditorView.updateListener.of(function (update) {
+        if (update.docChanged && !suppress) {
+          onRawInput();
+        }
+      })
+    ];
+    var highlight = jsonHighlightStyle(CM);
+    if (highlight) {
+      extensions.push(highlight);
+    }
     var view = new CM.EditorView({
       doc: "",
       parent: host,
-      extensions: [
-        CM.basicSetup,
-        CM.json(),
-        CM.EditorView.lineWrapping,
-        CM.EditorView.updateListener.of(function (update) {
-          if (update.docChanged && !suppress) {
-            onRawInput();
-          }
-        })
-      ]
+      extensions: extensions
     });
     rawEditor = {
       getValue: function () { return view.state.doc.toString(); },
@@ -564,6 +588,25 @@
     }
     if (reloadMetaBtn) {
       reloadMetaBtn.disabled = !(state.pkg && Validate.isValidSha256(state.pkg.sha256));
+    }
+    var guideBtn = $("btn-guide");
+    if (guideBtn) {
+      guideBtn.disabled = !state.pkg;
+    }
+    var patIn = $("inp-pat");
+    var patStored = false;
+    try {
+      patStored = !!root.localStorage.getItem(PAT_KEY);
+    } catch (e) {
+      /* storage unavailable */
+    }
+    var btnSavePat = $("btn-save-pat");
+    if (btnSavePat) {
+      btnSavePat.disabled = !(patIn && patIn.value.trim());
+    }
+    var btnForgetPat = $("btn-forget-pat");
+    if (btnForgetPat) {
+      btnForgetPat.disabled = !patStored;
     }
   }
 
@@ -1112,7 +1155,17 @@
         var common = ["game=quake", "game_mode=", "type="];
         var added = 0;
         for (var i = 0; i < common.length; i++) {
-          if (state.pkg.tags.indexOf(common[i]) === -1) {
+          var eq = common[i].indexOf("=");
+          var key = common[i].slice(0, eq);
+          var existsWithValue = false;
+          for (var e = 0; e < state.pkg.tags.length; e++) {
+            if (state.pkg.tags[e].indexOf(key + "=") === 0 &&
+                state.pkg.tags[e].slice(key.length + 1)) {
+              existsWithValue = true;
+              break;
+            }
+          }
+          if (!existsWithValue && state.pkg.tags.indexOf(common[i]) === -1) {
             state.pkg.tags.push(common[i]);
             added++;
           }
@@ -1300,6 +1353,17 @@
       var exRow = h("div", { class: "row" });
       exRow.appendChild(h("label", { text: "extract (legacy)" }));
       exRow.appendChild(textInput(install.extract, function (v) { setPkgInstall("extract", v || null); }));
+      exRow.appendChild(h("button", {
+        type: "button",
+        class: "remove-x",
+        text: "X",
+        title: "Remove extract",
+        onclick: function () {
+          delete state.pkg.install.extract;
+          renderForm();
+          updateAll();
+        }
+      }));
       exRow.appendChild(h("span", { class: "hint", text: "legacy; prefer extractmapping" }));
       secInstall.appendChild(exRow);
     }
@@ -1788,6 +1852,7 @@
     try {
       root.localStorage.setItem(PAT_KEY, patInput.value);
       setStatus("PAT saved in this browser's localStorage.");
+      updateButtons();
     } catch (e) {
       setStatus("Could not save PAT: " + e.message);
     }
@@ -1804,6 +1869,550 @@
       patInput.value = "";
     }
     setStatus("PAT removed from localStorage.");
+    updateButtons();
+  }
+
+  // ------------------------------------------------------- tag access
+  // Small helpers for reading/writing tags in state.pkg. Reused by the
+  // guided entry wizard and available for future interactive UIs.
+
+  function pkgTags() {
+    if (!Array.isArray(state.pkg.tags)) {
+      state.pkg.tags = [];
+    }
+    return state.pkg.tags;
+  }
+
+  function tagValues(key) {
+    var out = [];
+    var tags = state.pkg && Array.isArray(state.pkg.tags) ? state.pkg.tags : [];
+    for (var i = 0; i < tags.length; i++) {
+      if (tags[i].indexOf(key + "=") === 0) {
+        out.push(tags[i].slice(key.length + 1));
+      }
+    }
+    return out;
+  }
+
+  function tagValue(key) {
+    var values = tagValues(key);
+    return values.length > 0 ? values[0] : null;
+  }
+
+  function hasTagValue(key, value) {
+    return pkgTags().indexOf(key + "=" + value) !== -1;
+  }
+
+  function setSingleTag(key, value) {
+    var tags = pkgTags();
+    for (var i = tags.length - 1; i >= 0; i--) {
+      if (tags[i].indexOf(key + "=") === 0) {
+        tags.splice(i, 1);
+      }
+    }
+    if (value) {
+      tags.push(key + "=" + value);
+    }
+  }
+
+  function toggleTagValue(key, value, on) {
+    var tags = pkgTags();
+    var tag = key + "=" + value;
+    var idx = tags.indexOf(tag);
+    if (on && idx === -1) {
+      tags.push(tag);
+    } else if (!on && idx !== -1) {
+      tags.splice(idx, 1);
+    }
+  }
+
+  function setMultiTag(key, csv) {
+    var tags = pkgTags();
+    for (var i = tags.length - 1; i >= 0; i--) {
+      if (tags[i].indexOf(key + "=") === 0) {
+        tags.splice(i, 1);
+      }
+    }
+    var parts = String(csv || "").split(",");
+    for (var p = 0; p < parts.length; p++) {
+      var v = parts[p].trim();
+      if (v) {
+        tags.push(key + "=" + v);
+      }
+    }
+  }
+
+  function bspNamesFromFiles() {
+    var names = [];
+    function walk(filesObj) {
+      if (!filesObj || typeof filesObj !== "object" || Array.isArray(filesObj)) {
+        return;
+      }
+      var keys = Object.keys(filesObj);
+      for (var i = 0; i < keys.length; i++) {
+        var name = keys[i];
+        var entry = filesObj[name];
+        if (/\.bsp$/i.test(name)) {
+          names.push(name.slice(0, -4).split("/").pop());
+        } else if (entry && typeof entry.files === "object" && !Array.isArray(entry.files)) {
+          walk(entry.files);
+        }
+      }
+    }
+    if (state.pkg && state.pkg.files) {
+      walk(state.pkg.files);
+    }
+    return names;
+  }
+
+  // ---------------------------------------------------- guide framework
+  // Reusable step-by-step guide framework for interactive data entry.
+  // A guide spec is:
+  //   { title, steps: [{ title, fields: [...] } | { title, render: fn(box, ctx) }],
+  //     onFinish: fn, onCancel: fn }
+  // A field is { label, hint, widget, options, get, set, has, refresh } with
+  // widgets: "text", "textarea", "dropdown", "checkboxes", "toggle".
+  // Single-value widgets use get()/set(value); checkbox groups use
+  // has(value)/set(value, on); toggles use has()/set(on).
+
+  var guideOpen = false;
+
+  function guideField(f) {
+    var row = h("div", { class: "guide-field" });
+    row.setAttribute("data-field", f.id || f.label);
+    row.appendChild(h("label", { text: f.label }));
+    var control;
+    if (f.widget === "textarea") {
+      var ta = h("textarea", { rows: "4" });
+      ta.value = f.get() || "";
+      var mdPreview = null;
+      if (f.markdown) {
+        mdPreview = h("div", { class: "md-preview" });
+        renderMarkdown(mdPreview, ta.value);
+      }
+      ta.addEventListener("input", function () {
+        f.set(ta.value);
+        if (mdPreview) {
+          renderMarkdown(mdPreview, ta.value);
+        }
+      });
+      control = h("div", { class: "guide-desc-col" }, ta);
+      if (mdPreview) {
+        control.appendChild(h("div", { class: "hint", text: "Markdown preview:" }));
+        control.appendChild(mdPreview);
+      }
+    } else if (f.widget === "text") {
+      var input = h("input", { type: "text" });
+      input.value = f.get() || "";
+      input.addEventListener("input", function () { f.set(input.value); });
+      control = input;
+    } else if (f.widget === "combo") {
+      control = h("div", { class: "guide-combo" });
+      var comboInput = h("input", { type: "text" });
+      comboInput.value = f.get() || "";
+      var comboBox = h("div", { class: "suggest-box hidden" });
+      function hideComboBox() {
+        clear(comboBox);
+        comboBox.setAttribute("class", "suggest-box hidden");
+      }
+      function lastSegment(value) {
+        return f.multi ? String(value).split(",").pop().trim() : String(value).trim();
+      }
+      function withLastSegment(value, segment) {
+        if (!f.multi) {
+          return segment;
+        }
+        var parts = String(value).split(",");
+        parts[parts.length - 1] = " " + segment;
+        return parts.join(",").replace(/^,/, "").replace(/^\s+/, "");
+      }
+      function refreshComboBox() {
+        clear(comboBox);
+        var typed = lastSegment(comboInput.value).toLowerCase();
+        var matches = (f.options || []).filter(function (o) {
+          return o.toLowerCase().indexOf(typed) !== -1;
+        });
+        if (matches.length === 0) {
+          comboBox.setAttribute("class", "suggest-box hidden");
+          return;
+        }
+        for (var m = 0; m < matches.length; m++) {
+          (function (value) {
+            comboBox.appendChild(h("button", {
+              type: "button",
+              class: "suggest-item",
+              text: value,
+              onclick: function () {
+                comboInput.value = withLastSegment(comboInput.value, value);
+                f.set(comboInput.value);
+                hideComboBox();
+              }
+            }));
+          })(matches[m]);
+        }
+        comboBox.setAttribute("class", "suggest-box");
+      }
+      comboInput.addEventListener("input", function () {
+        f.set(comboInput.value);
+        refreshComboBox();
+      });
+      comboInput.addEventListener("focus", refreshComboBox);
+      comboInput.addEventListener("keydown", function (e) {
+        if (e && e.key === "Escape") {
+          hideComboBox();
+        }
+      });
+      control.appendChild(comboInput);
+      control.appendChild(comboBox);
+    } else if (f.widget === "dropdown") {
+      control = h("select", {});
+      var opts = [""].concat(f.options || []);
+      for (var i = 0; i < opts.length; i++) {
+        control.appendChild(h("option", {
+          value: opts[i],
+          text: opts[i] === "" ? "(leave unset)" : opts[i]
+        }));
+      }
+      control.value = f.get() || "";
+      control.addEventListener("change", function () { f.set(control.value || null); });
+    } else if (f.widget === "checkboxes") {
+      control = h("div", { class: "guide-checks" });
+      var values = f.options || [];
+      for (var c = 0; c < values.length; c++) {
+        (function (value) {
+          var box = h("input", { type: "checkbox" });
+          box.checked = f.has(value);
+          box.addEventListener("change", function () {
+            f.set(value, box.checked);
+            if (f.refresh) {
+              f.refresh();
+            }
+          });
+          control.appendChild(h("label", { class: "guide-check" }, box, " " + value));
+        })(values[c]);
+      }
+    } else if (f.widget === "toggle") {
+      control = h("input", { type: "checkbox" });
+      control.checked = f.has();
+      control.addEventListener("change", function () { f.set(control.checked); });
+    } else {
+      control = h("div", { class: "hint", text: "Unknown widget: " + f.widget });
+    }
+    row.appendChild(control);
+    if (f.hint) {
+      row.appendChild(h("div", { class: "hint", text: f.hint }));
+    }
+    return row;
+  }
+
+  function runGuide(spec) {
+    if (guideOpen) {
+      return;
+    }
+    guideOpen = true;
+    var overlay = h("div", { class: "guide-overlay" });
+    var panel = h("div", { class: "guide-panel" });
+    var stepBox = h("div", { class: "guide-body" });
+    var nav = h("div", { class: "guide-nav row" });
+    var index = 0;
+
+    function close() {
+      guideOpen = false;
+      if (overlay.parentNode) {
+        overlay.parentNode.removeChild(overlay);
+      }
+    }
+
+    var ctx = {
+      close: close,
+      refresh: function () { renderStep(); }
+    };
+
+    function renderStep() {
+      clear(stepBox);
+      var step = spec.steps[index];
+      stepBox.appendChild(h("h3", {
+        text: (index + 1) + "/" + spec.steps.length + " \u00b7 " + step.title
+      }));
+      if (typeof step.render === "function") {
+        step.render(stepBox, ctx);
+      } else {
+        for (var i = 0; i < step.fields.length; i++) {
+          stepBox.appendChild(guideField(step.fields[i]));
+        }
+      }
+      clear(nav);
+      if (index > 0) {
+        nav.appendChild(h("button", {
+          type: "button", text: "Back",
+          onclick: function () { index--; renderStep(); }
+        }));
+      }
+      if (index < spec.steps.length - 1) {
+        nav.appendChild(h("button", {
+          type: "button", text: "Next",
+          onclick: function () { index++; renderStep(); }
+        }));
+      } else {
+        nav.appendChild(h("button", {
+          type: "button", text: "Finish",
+          onclick: function () {
+            if (spec.onFinish) {
+              spec.onFinish();
+            }
+            close();
+          }
+        }));
+      }
+      nav.appendChild(h("button", {
+        type: "button", text: "Cancel",
+        onclick: function () {
+          if (spec.onCancel) {
+            spec.onCancel();
+          }
+          close();
+        }
+      }));
+    }
+
+    panel.appendChild(h("h2", { text: spec.title }));
+    panel.appendChild(stepBox);
+    panel.appendChild(nav);
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+    renderStep();
+  }
+
+  // ---------------------------------------------------- guided entry
+  // Interactive wizard for the usual package data, driven by the corpus
+  // profiles in Tagdata (KNOWN_VALUES / TYPE_PROFILES).
+
+  var GUIDE_FIELD_ORDER = ["startmap", "commandline", "map_size", "map_layout",
+    "theme", "exceeds_quake_limits", "mod", "playstyle", "source"];
+
+  function guideFieldSpec(key) {
+    switch (key) {
+      case "startmap":
+        return {
+          id: "startmap", label: "startmap", widget: "combo", multi: true, options: bspNamesFromFiles(),
+          hint: "Several maps: comma separated. Suggestions come from the scanned archive.",
+          get: function () { return tagValues("startmap").join(", "); },
+          set: function (v) { setMultiTag("startmap", v); }
+        };
+      case "commandline":
+        return {
+          id: "commandline", label: "commandline", widget: "text",
+          hint: "e.g. -game quoth",
+          get: function () { return tagValue("commandline"); },
+          set: function (v) { setSingleTag("commandline", v); }
+        };
+      case "map_size":
+        return {
+          id: "map_size", label: "map_size", widget: "combo", options: Tagdata.KNOWN_VALUES.map_size,
+          get: function () { return tagValue("map_size"); },
+          set: function (v) { setSingleTag("map_size", v); }
+        };
+      case "map_layout":
+        return {
+          id: "map_layout", label: "map_layout", widget: "checkboxes", options: Tagdata.KNOWN_VALUES.map_layout,
+          has: function (v) { return hasTagValue("map_layout", v); },
+          set: function (v, on) { toggleTagValue("map_layout", v, on); }
+        };
+      case "theme":
+        return {
+          id: "theme", label: "theme", widget: "combo", multi: true, options: Tagdata.TAG_SUGGESTIONS.theme,
+          hint: "Several themes: comma separated, e.g. base, medieval, wizard.",
+          get: function () { return tagValues("theme").join(", "); },
+          set: function (v) { setMultiTag("theme", v); }
+        };
+      case "exceeds_quake_limits":
+        return {
+          id: "exceeds_quake_limits", label: "exceeds_quake_limits", widget: "toggle",
+          hint: "Check if the content exceeds the vanilla engine limits.",
+          has: function () { return hasTagValue("exceeds_quake_limits", "yes"); },
+          set: function (on) { toggleTagValue("exceeds_quake_limits", "yes", on); }
+        };
+      case "mod":
+        return {
+          id: "mod", label: "mod (required mod)", widget: "combo", options: Tagdata.KNOWN_VALUES.mod,
+          hint: "General information only. Tool-assisted installation and " +
+            "launching requires a dependency tag to be specified instead.",
+          get: function () { return tagValue("mod"); },
+          set: function (v) { setSingleTag("mod", v); }
+        };
+      case "playstyle":
+        return {
+          id: "playstyle", label: "playstyle", widget: "checkboxes", options: Tagdata.KNOWN_VALUES.playstyle,
+          has: function (v) { return hasTagValue("playstyle", v); },
+          set: function (v, on) { toggleTagValue("playstyle", v, on); }
+        };
+      case "source":
+        return {
+          id: "source", label: "source (included)", widget: "toggle",
+          hint: "Source files are included in the archive.",
+          has: function () { return hasTagValue("source", "included"); },
+          set: function (on) { toggleTagValue("source", "included", on); }
+        };
+      default:
+        return null;
+    }
+  }
+
+  function guideFieldsForTypes(types) {
+    var wanted = {};
+    for (var t = 0; t < types.length; t++) {
+      var profile = Tagdata.TYPE_PROFILES[types[t]] || [];
+      for (var p = 0; p < profile.length; p++) {
+        wanted[profile[p]] = true;
+      }
+    }
+    var fields = [];
+    for (var i = 0; i < GUIDE_FIELD_ORDER.length; i++) {
+      if (wanted[GUIDE_FIELD_ORDER[i]]) {
+        var spec = guideFieldSpec(GUIDE_FIELD_ORDER[i]);
+        if (spec) {
+          fields.push(spec);
+        }
+      }
+    }
+    return fields;
+  }
+
+  function guideReviewList(box) {
+    var tags = pkgTags();
+    if (tags.length === 0) {
+      box.appendChild(h("div", { class: "hint", text: "No tags yet." }));
+      return;
+    }
+    var list = h("div", { class: "guide-review" });
+    for (var i = 0; i < tags.length; i++) {
+      var valid = false;
+      try {
+        var parsed = Validate.parseTag(tags[i]);
+        var validator = Validate.KEY_VALIDATORS[parsed.key];
+        valid = validator ? validator(parsed.value) : true;
+      } catch (e) {
+        valid = false;
+      }
+      list.appendChild(h("div", { class: "guide-review-row" },
+        h("span", {
+          class: "tag-mark " + (valid ? "tag-mark-ok" : "tag-mark-bad"),
+          text: valid ? "\u2713" : "\u2717"
+        }),
+        " " + tags[i]));
+    }
+    box.appendChild(list);
+  }
+
+  function openGuidedEntry() {
+    if (!state.pkg) {
+      setStatus("Load or create a package first; the guided entry fills in its data.");
+      return;
+    }
+    var snapshot = JSON.parse(JSON.stringify(state.pkg));
+    var spec = {
+      title: "Guided entry",
+      steps: [
+        {
+          title: "Basics",
+          fields: [
+            {
+              id: "title", label: "title", widget: "text",
+              get: function () { return tagValue("title"); },
+              set: function (v) { setSingleTag("title", v); }
+            },
+            {
+              id: "author", label: "author", widget: "text",
+              hint: "Several authors: comma separated.",
+              get: function () { return tagValues("author").join(", "); },
+              set: function (v) { setMultiTag("author", v); }
+            },
+            {
+              id: "release_date", label: "release_date", widget: "text",
+              hint: "YYYY, YYYY-MM or YYYY-MM-DD.",
+              get: function () { return tagValue("release_date"); },
+              set: function (v) { setSingleTag("release_date", v); }
+            },
+            {
+              id: "description", label: "description", widget: "textarea", markdown: true,
+              get: function () { return state.pkg.description || ""; },
+              set: function (v) { setPkg("description", v || null); }
+            },
+            {
+              id: "link:homepage", label: "link:homepage", widget: "combo", multi: true,
+              hint: "URL of the homepage. Several links: comma separated; " +
+                "each becomes its own tag.",
+              get: function () { return tagValues("link:homepage").join(", "); },
+              set: function (v) { setMultiTag("link:homepage", v); }
+            },
+            {
+              id: "link:review", label: "link:review", widget: "combo", multi: true,
+              hint: "URL of a review, or a markdown link [title](url). " +
+                "Several: comma separated; each becomes its own tag.",
+              get: function () { return tagValues("link:review").join(", "); },
+              set: function (v) { setMultiTag("link:review", v); }
+            },
+            {
+              id: "link", label: "link", widget: "combo", multi: true,
+              hint: "Any other link: plain URL or markdown link [title](url). " +
+                "Several: comma separated; each becomes its own tag.",
+              get: function () { return tagValues("link").join(", "); },
+              set: function (v) { setMultiTag("link", v); }
+            }
+          ]
+        },
+        {
+          title: "Classification",
+          render: function (box, ctx) {
+            box.appendChild(guideField({
+              id: "type", label: "type (may pick several)", widget: "checkboxes",
+              options: Tagdata.KNOWN_VALUES.type,
+              has: function (v) { return hasTagValue("type", v); },
+              set: function (v, on) { toggleTagValue("type", v, on); },
+              refresh: ctx.refresh
+            }));
+            box.appendChild(guideField({
+              id: "game_mode", label: "game_mode", widget: "checkboxes",
+              options: Tagdata.KNOWN_VALUES.game_mode,
+              has: function (v) { return hasTagValue("game_mode", v); },
+              set: function (v, on) { toggleTagValue("game_mode", v, on); }
+            }));
+            var fields = guideFieldsForTypes(tagValues("type"));
+            if (fields.length === 0) {
+              box.appendChild(h("div", {
+                class: "hint",
+                text: "Pick a type to get fields relevant for it, or continue without one."
+              }));
+            }
+            for (var i = 0; i < fields.length; i++) {
+              box.appendChild(guideField(fields[i]));
+            }
+          }
+        },
+        {
+          title: "Review",
+          render: function (box) {
+            guideReviewList(box);
+            box.appendChild(h("div", {
+              class: "hint",
+              text: "Finish applies everything and returns to the form."
+            }));
+          }
+        }
+      ],
+      onFinish: function () {
+        renderForm();
+        updateAll();
+        setStatus("Guided entry finished; review the result in the form.");
+      },
+      onCancel: function () {
+        state.pkg = snapshot;
+        renderForm();
+        updateAll();
+        setStatus("Guided entry cancelled; nothing was changed.");
+      }
+    };
+    runGuide(spec);
   }
 
   // ------------------------------------------------------------------ boot
@@ -1848,6 +2457,10 @@
         }
         fileJson.value = "";
       });
+    }
+    var btnGuide = $("btn-guide");
+    if (btnGuide) {
+      btnGuide.addEventListener("click", openGuidedEntry);
     }
     var btnOpenJson = $("btn-open-json");
     if (btnOpenJson) {
@@ -1896,6 +2509,10 @@
     var btnForgetPat = $("btn-forget-pat");
     if (btnForgetPat) {
       btnForgetPat.addEventListener("click", forgetPat);
+    }
+    var patField = $("inp-pat");
+    if (patField) {
+      patField.addEventListener("input", updateButtons);
     }
     var qdTitleIn = $("inp-qd-title");
     if (qdTitleIn) {

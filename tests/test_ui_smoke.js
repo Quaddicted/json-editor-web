@@ -96,7 +96,22 @@ FakeView.prototype.dispatch = function (tr) {
   this.state = { doc: { length: text.length, toString: function () { return text; } } };
 };
 FakeView.prototype.focus = function () {};
-globalThis.QeCM = { EditorView: FakeView, basicSetup: {}, json: function () { return {}; } };
+var highlightSpecs = null;
+globalThis.QeCM = {
+  EditorView: FakeView,
+  basicSetup: {},
+  json: function () { return {}; },
+  tags: { string: { id: "string" }, number: { id: "number" }, bool: { id: "bool" },
+    null: { id: "null" }, propertyName: { id: "propertyName" },
+    keyword: { id: "keyword" }, comment: { id: "comment" }, invalid: { id: "invalid" } },
+  HighlightStyle: {
+    define: function (specs) {
+      highlightSpecs = specs;
+      return { specs: specs };
+    }
+  },
+  syntaxHighlighting: function (hs) { return { highlight: hs }; }
+};
 
 var App = require("../js/app.js");
 
@@ -120,6 +135,19 @@ function sleep(ms) {
   var loaded = App.loadPackageFromText(validPkg, { type: "paste", expectedSha256: null, filename: null });
   ok(loaded === true, "paste flow loads package");
   ok(App.state.pkg && App.state.pkg.bytes === 42, "state.pkg populated");
+  ok(Array.isArray(highlightSpecs) && highlightSpecs.length > 0,
+     "JSON editor defines a proper CM HighlightStyle for token colors");
+  var specFor = function (id) {
+    return (highlightSpecs || []).filter(function (s) {
+      return Array.isArray(s.tag) && s.tag.some(function (t) { return t.id === id; }) ||
+        (s.tag && s.tag.id === id);
+    })[0];
+  };
+  ok(specFor("string") && specFor("string").color === "var(--q-gold-bright)" &&
+     specFor("number") && specFor("number").color === "var(--q-gold-bright)",
+     "string and number tokens highlighted in gold-bright");
+  ok(specFor("propertyName") && specFor("propertyName").color === "var(--q-text-bright)",
+     "property names highlighted bright");
   var re = App.getRawEditor();
   ok(re !== null, "raw editor adapter exists");
   ok(re.getValue() === App.canonicalText(), "raw editor synced with canonical text");
@@ -465,6 +493,236 @@ function sleep(ms) {
   ok(JSON.stringify(App.state.pkg.install.extractmapping) === JSON.stringify({ "/new/source": "/target" }),
      "source key renamed when the change is committed");
 
+  // guided entry wizard ---------------------------------------------
+  ok(Array.isArray(Tagdata.KNOWN_VALUES.game_mode) &&
+     Tagdata.KNOWN_VALUES.game_mode.indexOf("singleplayer") !== -1,
+     "Tagdata exposes closed value vocabularies");
+  ok(Tagdata.TYPE_PROFILES.map.indexOf("startmap") !== -1,
+     "Tagdata exposes per-type field profiles");
+  ["engine", "tool", "compilation", "standalone", "game",
+   "total-conversion", "partial-conversion"].forEach(function (ty) {
+    ok(Tagdata.KNOWN_VALUES.type.indexOf(ty) !== -1 && !!Tagdata.TYPE_PROFILES[ty],
+       "new type offered: " + ty);
+  });
+  ok(Tagdata.KNOWN_VALUES.type.indexOf("unfinished") === -1 &&
+     !("unfinished" in Tagdata.TYPE_PROFILES), "type unfinished removed");
+  ok(Tagdata.KNOWN_VALUES.game_mode.indexOf("capture-the-flag") !== -1,
+     "game_mode capture-the-flag offered");
+  ["bsp_format", "music", "provides", "version"].forEach(function (field) {
+    ok(!Object.keys(Tagdata.TYPE_PROFILES).some(function (ty) {
+      return Tagdata.TYPE_PROFILES[ty].indexOf(field) !== -1;
+    }), "wizard field removed from all profiles: " + field);
+  });
+  var guideBtn = registry["btn-guide"];
+  ok(guideBtn !== undefined, "guided entry button in the toolbar");
+  ok(html.indexOf('class="guide-row"') !== -1 &&
+     /<div class="guide-row">\s*<button type="button" id="btn-guide" class="guide-button">/.test(html),
+     "guided entry button has its own prominent row");
+  App.state.pkg = null;
+  App.updateAll();
+  ok(registry["btn-guide"].disabled === true,
+     "guided entry button disabled without a package");
+  guideBtn.click();
+  ok(findAll(document.body, function (c) { return c.attrs["class"] === "guide-overlay"; }).length === 0,
+     "wizard refuses to open without a package");
+  ok(registry["status"].textContent.indexOf("Load or create a package first") !== -1,
+     "status explains why the wizard did not open");
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64),
+    files: {
+      "start.bsp": { bytes: 1, sha256: "c".repeat(64) },
+      "maps/mymap.bsp": { bytes: 2, sha256: "d".repeat(64) },
+      "inner.zip": { bytes: 3, sha256: "e".repeat(64), files: { "x.bsp": { bytes: 4, sha256: "f".repeat(64) } } }
+    }
+  }), { type: "paste", expectedSha256: null, filename: null });
+  ok(registry["btn-guide"].disabled === false,
+     "guided entry button enabled with a package loaded");
+  guideBtn.click();
+  function guideOverlay() {
+    return findAll(document.body, function (c) {
+      return c.attrs["class"] === "guide-overlay";
+    })[0];
+  }
+  function guideRow(wiz, field) {
+    return findAll(wiz, function (c) {
+      return c.attrs["class"] === "guide-field" && c.attrs["data-field"] === field;
+    })[0];
+  }
+  function navBtn(wiz, text) {
+    return findAll(wiz, function (c) {
+      return c.tagName === "button" && c.textContent === text;
+    })[0];
+  }
+  var wiz = guideOverlay();
+  ok(wiz !== undefined, "wizard opens with a package loaded");
+  var stepTitle = findAll(wiz, function (c) { return c.tagName === "h3"; })[0];
+  ok(stepTitle.textContent.indexOf("1/3") !== -1 && stepTitle.textContent.indexOf("Basics") !== -1,
+     "wizard starts at the Basics step");
+  var titleInput = findAll(guideRow(wiz, "title"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  titleInput.value = "Wizard Test";
+  (titleInput.listeners.input || []).forEach(function (fn) { fn(); });
+  var descTa = findAll(guideRow(wiz, "description"), function (c) {
+    return c.tagName === "textarea";
+  })[0];
+  descTa.value = "A **bold** wizard-made package.";
+  (descTa.listeners.input || []).forEach(function (fn) { fn(); });
+  ok(findAll(guideRow(wiz, "description"), function (c) {
+    return c.tagName === "strong" && c.textContent === "bold";
+  }).length === 1, "guided entry shows a live markdown preview");
+  descTa.value = "A wizard-made package.";
+  (descTa.listeners.input || []).forEach(function (fn) { fn(); });
+  var homeInput = findAll(guideRow(wiz, "link:homepage"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  homeInput.value = "https://www.example.com/wizard, https://www.quaddicted.com/more";
+  (homeInput.listeners.input || []).forEach(function (fn) { fn(); });
+  var reviewInput = findAll(guideRow(wiz, "link:review"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  reviewInput.value = "https://www.example.com/review";
+  (reviewInput.listeners.input || []).forEach(function (fn) { fn(); });
+  var anyLinkInput = findAll(guideRow(wiz, "link"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  anyLinkInput.value = "https://www.example.com/other";
+  (anyLinkInput.listeners.input || []).forEach(function (fn) { fn(); });
+  navBtn(wiz, "Next").click();
+  // Classification: type checkboxes drive the dynamic fields
+  var typeCbs = findAll(guideRow(wiz, "type"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "checkbox";
+  });
+  ok(typeCbs.length === Tagdata.KNOWN_VALUES.type.length,
+     "all known types offered as checkboxes");
+  var mapCb = typeCbs[Tagdata.KNOWN_VALUES.type.indexOf("map")];
+  mapCb.checked = true;
+  (mapCb.listeners.change || []).forEach(function (fn) { fn(); });
+  function comboInput(field) {
+    return findAll(guideRow(wiz, field), function (c) {
+      return c.tagName === "input" && c.attrs["type"] === "text";
+    })[0];
+  }
+  function comboSuggestions(field) {
+    var row = guideRow(wiz, field);
+    var box = findAll(row, function (c) {
+      return c.attrs["class"] === "suggest-box";
+    })[0];
+    return box ? findAll(box, function (c) {
+      return c.tagName === "button" && c.attrs["class"] === "suggest-item";
+    }).map(function (b) { return b.textContent; }) : [];
+  }
+  var startCombo = comboInput("startmap");
+  ok(startCombo !== undefined, "startmap combo rendered for type=map");
+  (startCombo.listeners.focus || []).forEach(function (fn) { fn(); });
+  var startOpts = comboSuggestions("startmap");
+  ok(startOpts.indexOf("start") !== -1 && startOpts.indexOf("mymap") !== -1 &&
+     startOpts.indexOf("x") !== -1,
+     "startmap suggestions come from the scanned archive (including nested)");
+  startCombo.value = "custom_start";
+  (startCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  ok(App.state.pkg.tags.indexOf("startmap=custom_start") !== -1,
+     "startmap accepts a custom typed value");
+  startCombo.value = "";
+  (startCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  var quakeItem = findAll(guideRow(wiz, "startmap"), function (c) {
+    return c.tagName === "button" && c.textContent === "start";
+  })[0];
+  quakeItem.click();
+  ok(App.state.pkg.tags.indexOf("startmap=start") !== -1,
+     "picking a startmap suggestion applies it");
+  startCombo.value = "start, mymap";
+  (startCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  ok(App.state.pkg.tags.indexOf("startmap=start") !== -1 &&
+     App.state.pkg.tags.indexOf("startmap=mymap") !== -1,
+     "multiple startmap tags supported");
+  var gmCb = findAll(guideRow(wiz, "game_mode"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "checkbox";
+  })[Tagdata.KNOWN_VALUES.game_mode.indexOf("singleplayer")];
+  gmCb.checked = true;
+  (gmCb.listeners.change || []).forEach(function (fn) { fn(); });
+  var sizeCombo = comboInput("map_size");
+  (sizeCombo.listeners.focus || []).forEach(function (fn) { fn(); });
+  ok(comboSuggestions("map_size").indexOf("medium") !== -1,
+     "map_size suggests the usual values");
+  sizeCombo.value = "medium";
+  (sizeCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  var themeCombo = comboInput("theme");
+  themeCombo.value = "med";
+  (themeCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  var themeSuggests = comboSuggestions("theme");
+  ok(themeSuggests.indexOf("medieval") !== -1 &&
+     themeSuggests.every(function (s) { return s.indexOf("med") === 0; }),
+     "theme autocompletes the typed prefix");
+  themeCombo.value = "base, mi";
+  (themeCombo.listeners.input || []).forEach(function (fn) { fn(); });
+  findAll(guideRow(wiz, "theme"), function (c) {
+    return c.tagName === "button" && c.textContent === "mixtex";
+  })[0].click();
+  ok(App.state.pkg.tags.indexOf("theme=base") !== -1 &&
+     App.state.pkg.tags.indexOf("theme=mixtex") !== -1,
+     "theme suggestion completes only the segment being typed");
+  navBtn(wiz, "Next").click();
+  // Review lists the entered tags, all passing validation
+  var reviewRows = findAll(wiz, function (c) {
+    return c.attrs["class"] === "guide-review-row";
+  });
+  ok(reviewRows.length >= 5, "review lists the entered tags");
+  ok(reviewRows.every(function (r) {
+    return findAll(r, function (c) {
+      return typeof c.attrs["class"] === "string" && c.attrs["class"].indexOf("tag-mark-ok") !== -1;
+    }).length === 1;
+  }), "review marks all entered tags valid");
+  navBtn(wiz, "Finish").click();
+  ok(guideOverlay() === undefined, "wizard closes on finish");
+  ok(App.state.pkg.tags.indexOf("title=Wizard Test") !== -1, "wizard applied the title tag");
+  ok(App.state.pkg.tags.indexOf("type=map") !== -1, "wizard applied the type tag");
+  ok(App.state.pkg.tags.indexOf("game_mode=singleplayer") !== -1, "wizard applied the game_mode tag");
+  ok(App.state.pkg.tags.indexOf("startmap=start") !== -1, "wizard applied the startmap tag");
+  ok(App.state.pkg.tags.indexOf("map_size=medium") !== -1, "wizard applied the map_size tag");
+  ok(App.state.pkg.tags.indexOf("theme=base") !== -1 &&
+     App.state.pkg.tags.indexOf("theme=mixtex") !== -1,
+     "wizard applied the theme tags");
+  ok(App.state.pkg.description === "A wizard-made package.", "wizard applied the description");
+  ok(App.state.pkg.tags.indexOf("link:homepage=https://www.example.com/wizard") !== -1 &&
+     App.state.pkg.tags.indexOf("link:homepage=https://www.quaddicted.com/more") !== -1,
+     "wizard applied multiple link:homepage tags");
+  ok(App.state.pkg.tags.indexOf("link:review=https://www.example.com/review") !== -1,
+     "wizard applied the link:review tag");
+  ok(App.state.pkg.tags.indexOf("link=https://www.example.com/other") !== -1,
+     "wizard applied the generic link tag");
+  // cancel restores the snapshot
+  guideBtn.click();
+  wiz = guideOverlay();
+  var cancelTitle = findAll(guideRow(wiz, "title"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  cancelTitle.value = "Discard Me";
+  (cancelTitle.listeners.input || []).forEach(function (fn) { fn(); });
+  navBtn(wiz, "Cancel").click();
+  ok(guideOverlay() === undefined, "wizard closes on cancel");
+  ok(App.state.pkg.tags.indexOf("title=Wizard Test") !== -1 &&
+     App.state.pkg.tags.indexOf("title=Discard Me") === -1,
+     "cancel restores the pre-wizard state");
+  // remove extract button (legacy field only)
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64),
+    install: { extract: "/some/dir", extractmapping: { "/old": "/new" } }
+  }), { type: "paste", expectedSha256: null, filename: null });
+  var rmExtractBtn = findAll(registry["form-pane"], function (c) {
+    return c.tagName === "button" && c.attrs["title"] === "Remove extract";
+  })[0];
+  ok(rmExtractBtn !== undefined, "extract row has an X remove button");
+  rmExtractBtn.click();
+  ok(!("extract" in App.state.pkg.install) &&
+     JSON.stringify(App.state.pkg.install.extractmapping) === JSON.stringify({ "/old": "/new" }),
+     "remove extract button deletes only the legacy extract key");
+  ok(findAll(registry["form-pane"], function (c) {
+    return c.tagName === "button" && c.attrs["title"] === "Remove install";
+  }).length === 0, "no button removes the whole install section");
+
   // newFromFile: API metadata check
   var fs2 = require("fs");
   var zipBytes = new Uint8Array(fs2.readFileSync(path.join(__dirname, "fixtures", "test.zip")));
@@ -600,6 +858,24 @@ function sleep(ms) {
   ok(App.state.pkg.tags.length === 3, "clicking again adds no duplicates");
   ok(registry["status"].textContent.indexOf("already present") !== -1,
      "status reports nothing added on second click");
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 42,
+    sha256: "a".repeat(64),
+    tags: ["game_mode=singleplayer"]
+  }), { type: "paste", expectedSha256: null, filename: null });
+  commonBtn.click();
+  ok(App.state.pkg.tags.indexOf("game_mode=") === -1 &&
+     App.state.pkg.tags.indexOf("game_mode=singleplayer") !== -1,
+     "empty game_mode= not added when the key already has a value");
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 42,
+    sha256: "a".repeat(64),
+    tags: ["type=map"]
+  }), { type: "paste", expectedSha256: null, filename: null });
+  commonBtn.click();
+  ok(App.state.pkg.tags.indexOf("type=") === -1 &&
+     App.state.pkg.tags.indexOf("type=map") !== -1,
+     "empty type= not added when the key already has a value");
 
   // fetch common tag suggestions (bulk, paged, user-initiated)
   App.loadPackageFromText(JSON.stringify({
@@ -774,6 +1050,24 @@ function sleep(ms) {
   ok(findAll(tagRowEl, function (c) {
     return c.attrs["class"] === "suggest-box";
   }).length === 0, "Escape hides the suggestion box");
+
+  // PAT button enable states
+  App.updateAll();
+  ok(registry["btn-save-pat"].disabled === true,
+     "save PAT disabled while no PAT is entered");
+  ok(registry["btn-forget-pat"].disabled === true,
+     "forget PAT disabled while no PAT is stored");
+  registry["inp-pat"].value = "ghp_testtoken";
+  (registry["inp-pat"].listeners.input || []).forEach(function (fn) { fn(); });
+  ok(registry["btn-save-pat"].disabled === false,
+     "save PAT enabled after entering a PAT");
+  registry["btn-save-pat"].click();
+  ok(registry["btn-forget-pat"].disabled === false,
+     "forget PAT enabled after a PAT was saved");
+  registry["btn-forget-pat"].click();
+  ok(registry["btn-forget-pat"].disabled === true &&
+     registry["btn-save-pat"].disabled === true,
+     "PAT buttons disabled again after forgetting");
 
   // submit via quaddicted.com/db/json_upload (no PAT)
   var qdTitleIn = registry["inp-qd-title"];
