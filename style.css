@@ -688,3 +688,28 @@ body {
 .guide-field .suggest-box {
   margin: 0.15rem 0 0;
 }
+
+/* the guided entry call-to-action gets its own prominent row */
+.guide-row {
+  margin: 0.5rem 0 0.6rem;
+  display: flex;
+  justify-content: center;
+}
+
+button.guide-button {
+  font-size: 1.05rem;
+  font-weight: bold;
+  padding: 0.45rem 1.2rem;
+  color: var(--q-bg);
+  background: var(--q-gold);
+  border: 2px solid var(--q-gold-bright);
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 #0a0806;
+  text-shadow: none;
+}
+
+button.guide-button:hover:not(:disabled) {
+  background: var(--q-gold-bright);
+  color: var(--q-bg);
+  text-shadow: none;
+}
