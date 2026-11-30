@@ -597,8 +597,8 @@ body {
 /* JSON syntax token colors, from the quaddicted.com palette
  *  (all pairs verified >= 4.5:1 on the --q-inset editor background) */
 #raw-cm .cm-string {
-/* quaddicted link color #CCCC99: strings */
-color: #cccc99;
+/* gold: string values */
+color: var(--q-gold-bright);
 }
 
 #raw-cm .cm-number {

@@ -668,6 +668,19 @@ function sleep(ms) {
   ok(App.state.pkg.tags.indexOf("title=Wizard Test") !== -1 &&
      App.state.pkg.tags.indexOf("title=Discard Me") === -1,
      "cancel restores the pre-wizard state");
+  // remove install button
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64),
+    install: { extractmapping: { "/old": "/new" } }
+  }), { type: "paste", expectedSha256: null, filename: null });
+  var rmInstallBtn = findAll(registry["form-pane"], function (c) {
+    return c.tagName === "button" && c.attrs["title"] === "Remove install";
+  })[0];
+  ok(rmInstallBtn !== undefined, "install section has an X remove button");
+  rmInstallBtn.click();
+  ok(!("install" in App.state.pkg), "remove install button deletes the install key");
+
   // newFromFile: API metadata check
   var fs2 = require("fs");
   var zipBytes = new Uint8Array(fs2.readFileSync(path.join(__dirname, "fixtures", "test.zip")));

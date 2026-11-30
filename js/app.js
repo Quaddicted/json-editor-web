@@ -1240,6 +1240,22 @@
     // Install ------------------------------------------------------------
     var secInstall = section("Install");
     var install = pkg.install && typeof pkg.install === "object" && !Array.isArray(pkg.install) ? pkg.install : null;
+    if (install) {
+      var rmInstallRow = h("div", { class: "row" });
+      rmInstallRow.appendChild(h("button", {
+        type: "button",
+        class: "remove-x",
+        text: "X",
+        title: "Remove install",
+        onclick: function () {
+          delete state.pkg.install;
+          renderForm();
+          updateAll();
+        }
+      }));
+      rmInstallRow.appendChild(h("span", { class: "hint", text: "Remove the whole install section." }));
+      secInstall.appendChild(rmInstallRow);
+    }
     if (install && install.extractmapping && typeof install.extractmapping === "object" && !Array.isArray(install.extractmapping)) {
       var mapKeys = Object.keys(install.extractmapping);
       var mapList = h("div", { class: "mapping-list" });
