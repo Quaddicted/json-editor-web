@@ -696,18 +696,23 @@ function sleep(ms) {
   ok(App.state.pkg.tags.indexOf("title=Wizard Test") !== -1 &&
      App.state.pkg.tags.indexOf("title=Discard Me") === -1,
      "cancel restores the pre-wizard state");
-  // remove install button
+  // remove extract button (legacy field only)
   App.loadPackageFromText(JSON.stringify({
     bytes: 10,
     sha256: "b".repeat(64),
-    install: { extractmapping: { "/old": "/new" } }
+    install: { extract: "/some/dir", extractmapping: { "/old": "/new" } }
   }), { type: "paste", expectedSha256: null, filename: null });
-  var rmInstallBtn = findAll(registry["form-pane"], function (c) {
-    return c.tagName === "button" && c.attrs["title"] === "Remove install";
+  var rmExtractBtn = findAll(registry["form-pane"], function (c) {
+    return c.tagName === "button" && c.attrs["title"] === "Remove extract";
   })[0];
-  ok(rmInstallBtn !== undefined, "install section has an X remove button");
-  rmInstallBtn.click();
-  ok(!("install" in App.state.pkg), "remove install button deletes the install key");
+  ok(rmExtractBtn !== undefined, "extract row has an X remove button");
+  rmExtractBtn.click();
+  ok(!("extract" in App.state.pkg.install) &&
+     JSON.stringify(App.state.pkg.install.extractmapping) === JSON.stringify({ "/old": "/new" }),
+     "remove extract button deletes only the legacy extract key");
+  ok(findAll(registry["form-pane"], function (c) {
+    return c.tagName === "button" && c.attrs["title"] === "Remove install";
+  }).length === 0, "no button removes the whole install section");
 
   // newFromFile: API metadata check
   var fs2 = require("fs");
