@@ -515,6 +515,9 @@ function sleep(ms) {
   });
   var guideBtn = registry["btn-guide"];
   ok(guideBtn !== undefined, "guided entry button in the toolbar");
+  ok(html.indexOf('class="guide-row"') !== -1 &&
+     /<div class="guide-row">\s*<button type="button" id="btn-guide" class="guide-button">/.test(html),
+     "guided entry button has its own prominent row");
   App.state.pkg = null;
   guideBtn.click();
   ok(findAll(document.body, function (c) { return c.attrs["class"] === "guide-overlay"; }).length === 0,
@@ -569,7 +572,7 @@ function sleep(ms) {
   var homeInput = findAll(guideRow(wiz, "link:homepage"), function (c) {
     return c.tagName === "input" && c.attrs["type"] === "text";
   })[0];
-  homeInput.value = "https://www.example.com/wizard";
+  homeInput.value = "https://www.example.com/wizard, https://www.quaddicted.com/more";
   (homeInput.listeners.input || []).forEach(function (fn) { fn(); });
   var reviewInput = findAll(guideRow(wiz, "link:review"), function (c) {
     return c.tagName === "input" && c.attrs["type"] === "text";
@@ -677,8 +680,9 @@ function sleep(ms) {
      App.state.pkg.tags.indexOf("theme=mixtex") !== -1,
      "wizard applied the theme tags");
   ok(App.state.pkg.description === "A wizard-made package.", "wizard applied the description");
-  ok(App.state.pkg.tags.indexOf("link:homepage=https://www.example.com/wizard") !== -1,
-     "wizard applied the link:homepage tag");
+  ok(App.state.pkg.tags.indexOf("link:homepage=https://www.example.com/wizard") !== -1 &&
+     App.state.pkg.tags.indexOf("link:homepage=https://www.quaddicted.com/more") !== -1,
+     "wizard applied multiple link:homepage tags");
   ok(App.state.pkg.tags.indexOf("link:review=https://www.example.com/review") !== -1,
      "wizard applied the link:review tag");
   ok(App.state.pkg.tags.indexOf("link=https://www.example.com/other") !== -1,
@@ -849,6 +853,24 @@ function sleep(ms) {
   ok(App.state.pkg.tags.length === 3, "clicking again adds no duplicates");
   ok(registry["status"].textContent.indexOf("already present") !== -1,
      "status reports nothing added on second click");
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 42,
+    sha256: "a".repeat(64),
+    tags: ["game_mode=singleplayer"]
+  }), { type: "paste", expectedSha256: null, filename: null });
+  commonBtn.click();
+  ok(App.state.pkg.tags.indexOf("game_mode=") === -1 &&
+     App.state.pkg.tags.indexOf("game_mode=singleplayer") !== -1,
+     "empty game_mode= not added when the key already has a value");
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 42,
+    sha256: "a".repeat(64),
+    tags: ["type=map"]
+  }), { type: "paste", expectedSha256: null, filename: null });
+  commonBtn.click();
+  ok(App.state.pkg.tags.indexOf("type=") === -1 &&
+     App.state.pkg.tags.indexOf("type=map") !== -1,
+     "empty type= not added when the key already has a value");
 
   // fetch common tag suggestions (bulk, paged, user-initiated)
   App.loadPackageFromText(JSON.stringify({

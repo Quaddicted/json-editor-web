@@ -1136,7 +1136,17 @@
         var common = ["game=quake", "game_mode=", "type="];
         var added = 0;
         for (var i = 0; i < common.length; i++) {
-          if (state.pkg.tags.indexOf(common[i]) === -1) {
+          var eq = common[i].indexOf("=");
+          var key = common[i].slice(0, eq);
+          var existsWithValue = false;
+          for (var e = 0; e < state.pkg.tags.length; e++) {
+            if (state.pkg.tags[e].indexOf(key + "=") === 0 &&
+                state.pkg.tags[e].slice(key.length + 1)) {
+              existsWithValue = true;
+              break;
+            }
+          }
+          if (!existsWithValue && state.pkg.tags.indexOf(common[i]) === -1) {
             state.pkg.tags.push(common[i]);
             added++;
           }
@@ -2308,22 +2318,22 @@
               set: function (v) { setPkg("description", v || null); }
             },
             {
-              id: "link:homepage", label: "link:homepage", widget: "text",
-              hint: "URL of the homepage.",
-              get: function () { return tagValue("link:homepage"); },
-              set: function (v) { setSingleTag("link:homepage", v); }
+              id: "link:homepage", label: "link:homepage", widget: "combo", multi: true,
+              hint: "URL of the homepage; several links: comma separated.",
+              get: function () { return tagValues("link:homepage").join(", "); },
+              set: function (v) { setMultiTag("link:homepage", v); }
             },
             {
-              id: "link:review", label: "link:review", widget: "text",
-              hint: "URL of a review, or a markdown link [title](url).",
-              get: function () { return tagValue("link:review"); },
-              set: function (v) { setSingleTag("link:review", v); }
+              id: "link:review", label: "link:review", widget: "combo", multi: true,
+              hint: "URL of a review, or a markdown link [title](url); several: comma separated.",
+              get: function () { return tagValues("link:review").join(", "); },
+              set: function (v) { setMultiTag("link:review", v); }
             },
             {
-              id: "link", label: "link", widget: "text",
-              hint: "Any other link: plain URL or markdown link [title](url).",
-              get: function () { return tagValue("link"); },
-              set: function (v) { setSingleTag("link", v); }
+              id: "link", label: "link", widget: "combo", multi: true,
+              hint: "Any other link: plain URL or markdown link [title](url); several: comma separated.",
+              get: function () { return tagValues("link").join(", "); },
+              set: function (v) { setMultiTag("link", v); }
             }
           ]
         },
