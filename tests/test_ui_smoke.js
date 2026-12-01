@@ -729,7 +729,7 @@ function sleep(ms) {
     "other.txt": {}
   };
   var emMap = {
-    "/": "/24h_jam/maps/",
+    "/24h_jam/": "/24h_jam/maps/",
     "/24h_jam/24hjam.png": "/24h_jam/24jam.png",
     "/24h_jam/env/": "/24h_jam/gfx/env/"
   };
@@ -739,9 +739,9 @@ function sleep(ms) {
     return res.filter(function (e) { return e.source === src; })[0];
   }
   ok(emFor("/24h_jam/24h_mukor.lit").target === "/24h_jam/maps/24h_mukor.lit" &&
-     emFor("/24h_jam/24h_mukor.lit").rule === "/" &&
+     emFor("/24h_jam/24h_mukor.lit").rule === "/24h_jam/" &&
      emFor("/24h_jam/24h_mukor.lit").ruleNumber === 1,
-     "wiki example: root rule absorbs the duplicated leading directory");
+     "wiki example (corrected rule /24h_jam/): sub-path after the match preserved");
   ok(emFor("/24h_jam/24hjam.png").target === "/24h_jam/24jam.png" &&
      emFor("/24h_jam/24hjam.png").ruleNumber === 2,
      "exact file rule renames verbatim and beats the root rule");
@@ -749,8 +749,8 @@ function sleep(ms) {
      emFor("/24h_jam/env/moonhigh_bk.tga").rule === "/24h_jam/env/" &&
      emFor("/24h_jam/env/moonhigh_bk.tga").ruleNumber === 3,
      "most specific directory rule wins");
-  ok(emFor("/other.txt").target === "/24h_jam/maps/other.txt",
-     "root rule is a catch-all (per the wiki example)");
+  ok(emFor("/other.txt").target === null && emFor("/other.txt").rule === null,
+     "files without a matching rule are not installed");
   // remainder-preserving examples for directory rules
   var resId = App.resolveExtractTargets({ "foo/bar": {} }, { "/": "/" });
   ok(resId[0].target === "/foo/bar",
@@ -765,12 +765,12 @@ function sleep(ms) {
     { "/foo": "/fart" });
   ok(resFart[0].target === "/fart/bar" && resFart[1].target === "/fart/baz/boop",
      "rule /foo -> /fart maps into the target with the remainder");
-  var resAbsorb = App.resolveExtractTargets(
+  var resRoot = App.resolveExtractTargets(
     { "jam/x.bsp": {}, "other/y.bsp": {} },
     { "/": "/jam/maps/" });
-  ok(resAbsorb[0].target === "/jam/maps/x.bsp" &&
-     resAbsorb[1].target === "/jam/maps/other/y.bsp",
-     "leading remainder directory absorbed only when the target begins with it");
+  ok(resRoot[0].target === "/jam/maps/jam/x.bsp" &&
+     resRoot[1].target === "/jam/maps/other/y.bsp",
+     "root rule preserves the full sub-path (no implicit absorption)");
   var resNoMatch = App.resolveExtractTargets({ "docs/readme.txt": {} }, { "/maps/": "/x/" });
   ok(resNoMatch[0].target === null && resNoMatch[0].rule === null,
      "files without a matching rule are not installed");

@@ -84,9 +84,8 @@ contrast.
   several files land on the same target). Rule semantics per the
   [quaddicted-data wiki](https://github.com/Quaddicted/quaddicted-data/wiki/WIP:-Installation-extraction-instructions):
   the most specific (longest) matching rule wins, exact-file rules rename
-  verbatim, directory rules preserve the sub-path after the match (with a
-  leading directory that the target already begins with absorbed, so
-  `/`: `/24h_jam/maps/` maps `24h_jam/x.bsp` to `/24h_jam/maps/x.bsp`), and
+  verbatim, directory rules preserve the sub-path after the match (so
+  `/foo` -> `/fart` maps `/foo/baz/boop` to `/fart/baz/boop`), and
   empty (null) targets ignore the matched files.
 - **Form editor**: Package (bytes and sha256 shown read-only — they come from
   the loaded file; description with live Markdown preview; json_version is not

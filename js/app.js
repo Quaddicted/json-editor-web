@@ -2479,10 +2479,6 @@
             if (to === "/") {
               toDir = "/";
             }
-            var toFirst = toDir.split("/").filter(Boolean)[0];
-            if (toFirst && remainder.indexOf(toFirst + "/") === 0) {
-              remainder = remainder.slice(toFirst.length + 1);
-            }
             target = toDir + remainder;
           }
         }
@@ -2524,9 +2520,8 @@
             class: "hint",
             text: "Rules map source paths (leading / = archive root) to target paths " +
               "(leading / = the Quake directory). The most specific (longest) matching " +
-              "rule wins; directory rules preserve the sub-path after the match, " +
-              "except a leading directory that the target already begins with " +
-              "(e.g. /: /24h_jam/maps/ maps 24h_jam/x.bsp to /24h_jam/maps/x.bsp); " +
+              "rule wins; directory rules preserve the sub-path after the match " +
+              "(e.g. /foo -> /fart maps /foo/baz/boop to /fart/baz/boop); " +
               "an empty target ignores the matched files; files without a matching " +
               "rule are not installed."
           }));
