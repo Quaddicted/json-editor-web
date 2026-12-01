@@ -803,9 +803,19 @@ function sleep(ms) {
   var emHits = findAll(emWiz, function (c) {
     return c.attrs["class"] === "em-file em-hit";
   });
-  ok(emHits.some(function (c) { return c.textContent === "/maps/a.bsp"; }) &&
-     emHits.some(function (c) { return c.textContent === "/mymod/maps/a.bsp"; }),
-     "matched file shown as installed on both sides");
+  ok(emHits.some(function (c) { return c.textContent === "/maps/a.bsp"; }),
+     "matched source file shown as installed on the left side");
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name" && c.textContent === "a.bsp";
+  }).length === 1, "installation result is a tree of file names");
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name dir" && c.textContent === "mymod/";
+  }).length === 1 && findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name dir" && c.textContent === "maps/";
+  }).length === 1, "installation result nests directories");
+  ok(findAll(emWiz, function (c) {
+    return c.tagName === "sup" && c.attrs["class"] === "em-rule-ref" && c.textContent === "1";
+  }).length === 1, "matched rule number shown as tiny superscript");
   var emMisses = findAll(emWiz, function (c) {
     return c.attrs["class"] === "em-file em-miss";
   });
@@ -825,9 +835,22 @@ function sleep(ms) {
   emTargetInputs[1].value = "/mymod/maps2/";
   (emTargetInputs[1].listeners.input || []).forEach(function (fn) { fn(); });
   ok(findAll(emWiz, function (c) {
-    return c.attrs["class"] === "em-file em-hit" &&
-      c.textContent === "/mymod/maps2/a.bsp";
-  }).length === 1, "installation preview updates live while editing");
+    return c.attrs["class"] === "tree-name dir" && c.textContent === "maps2/";
+  }).length === 1, "installation tree updates live while editing");
+  var emDirToggles = findAll(emWiz, function (c) {
+    return c.tagName === "button" && c.attrs["class"] === "tree-toggle";
+  });
+  emDirToggles[0].click();
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name" && c.textContent === "a.bsp";
+  }).length === 0, "installation tree directories collapse");
+  emDirToggles = findAll(emWiz, function (c) {
+    return c.tagName === "button" && c.attrs["class"] === "tree-toggle";
+  });
+  emDirToggles[0].click();
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name" && c.textContent === "a.bsp";
+  }).length === 1, "installation tree directories expand again");
   findAll(emWiz, function (c) {
     return c.tagName === "button" && c.textContent === "Finish";
   })[0].click();

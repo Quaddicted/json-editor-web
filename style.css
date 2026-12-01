@@ -812,3 +812,9 @@ button.guide-button:disabled {
   font-size: 0.9rem;
   text-align: right;
 }
+
+.em-rule-ref {
+  font-size: 0.6rem;
+  color: var(--q-hint);
+  margin-left: 0.25rem;
+}

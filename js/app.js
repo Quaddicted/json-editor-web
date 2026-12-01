@@ -2494,6 +2494,7 @@
   }
 
   function openExtractMappingEditor() {
+    var emCollapsedDirs = new Set();
     if (!state.pkg) {
       setStatus("Load or create a package first; the extract mapping editor fills in its data.");
       return;
@@ -2579,19 +2580,74 @@
             }
             var sortedTargets = entries.filter(function (entry) { return entry.target !== null; })
               .sort(function (a, b) { return a.target < b.target ? -1 : 1; });
+            var treeRoot = { dirs: {}, files: [], path: "" };
             for (var t = 0; t < sortedTargets.length; t++) {
-              (function (entry) {
-                var collision = targetCounts[entry.target] > 1;
-                var row = h("div", { class: "em-row" });
-                row.appendChild(h("span", {
-                  class: "em-file " + (collision ? "em-collision" : "em-hit"),
-                  text: entry.target,
-                  title: "from " + entry.source + (collision ? " (multiple files map to this path!)" : "")
-                }));
-                row.appendChild(h("span", { class: "em-badge", text: "from " + entry.source }));
-                right.appendChild(row);
-              })(sortedTargets[t]);
+              var targetEntry = sortedTargets[t];
+              var segs = targetEntry.target.slice(1).split("/");
+              var node = treeRoot;
+              var dirPath = "";
+              for (var s = 0; s < segs.length - 1; s++) {
+                dirPath += segs[s] + "/";
+                if (!node.dirs[segs[s]]) {
+                  node.dirs[segs[s]] = { dirs: {}, files: [], path: dirPath };
+                }
+                node = node.dirs[segs[s]];
+              }
+              node.files.push({
+                name: segs[segs.length - 1],
+                ruleNumber: targetEntry.ruleNumber,
+                collision: targetCounts[targetEntry.target] > 1,
+                source: targetEntry.source
+              });
             }
+            function renderEmTree(container, node) {
+              var dirNames = Object.keys(node.dirs).sort();
+              for (var d = 0; d < dirNames.length; d++) {
+                (function (dirName) {
+                  var child = node.dirs[dirName];
+                  var isCollapsed = emCollapsedDirs.has(child.path);
+                  var row = h("div", { class: "tree-row dir-row" });
+                  var toggle = h("button", {
+                    type: "button",
+                    class: "tree-toggle",
+                    text: isCollapsed ? "+" : "-"
+                  });
+                  toggle.addEventListener("click", function () {
+                    if (emCollapsedDirs.has(child.path)) {
+                      emCollapsedDirs.delete(child.path);
+                    } else {
+                      emCollapsedDirs.add(child.path);
+                    }
+                    renderViz();
+                  });
+                  row.appendChild(toggle);
+                  row.appendChild(h("span", { class: "tree-name dir", text: dirName + "/" }));
+                  container.appendChild(row);
+                  if (!isCollapsed) {
+                    var childBox = h("div", { class: "files-tree nested" });
+                    renderEmTree(childBox, child);
+                    container.appendChild(childBox);
+                  }
+                })(dirNames[d]);
+              }
+              for (var f = 0; f < node.files.length; f++) {
+                (function (leaf) {
+                  var row = h("div", { class: "tree-row file-row" });
+                  row.appendChild(h("span", { class: "tree-toggle-spacer", text: "\u00b7" }));
+                  row.appendChild(h("span", {
+                    class: "tree-name" + (leaf.collision ? " em-collision" : ""),
+                    text: leaf.name,
+                    title: "from " + leaf.source +
+                      (leaf.collision ? " (multiple files map to this path!)" : "")
+                  }));
+                  row.appendChild(h("sup", { class: "em-rule-ref", text: String(leaf.ruleNumber) }));
+                  container.appendChild(row);
+                })(node.files[f]);
+              }
+            }
+            var treeBox = h("div", { class: "files-tree" });
+            renderEmTree(treeBox, treeRoot);
+            right.appendChild(treeBox);
             grid.appendChild(left);
             grid.appendChild(right);
             vizBox.appendChild(grid);
