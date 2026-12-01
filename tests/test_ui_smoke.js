@@ -895,6 +895,9 @@ function sleep(ms) {
   globalThis.fetch = async function () {
     return { ok: true, status: 200, json: async function () { return []; } };
   };
+  // an edited (dirty) PR title must be cleared when a new package is loaded
+  registry["inp-qd-title"].value = "Stale custom title";
+  (registry["inp-qd-title"].listeners.input || []).forEach(function (fn) { fn(); });
   await App.newFromFile(fakeFile("test.zip", zipBytes));
   globalThis.fetch = realFetch2;
   ok(App.state.pkg.json_version === "2025.09.27", "no API metadata: new package prefilled");
@@ -902,6 +905,9 @@ function sleep(ms) {
      "scan files map present for new package");
   ok(registry["status"].textContent.indexOf("New package for test.zip") !== -1,
      "status reports new package");
+  ok(registry["inp-qd-title"].value.indexOf("Add package: ") === 0 &&
+     registry["inp-qd-title"].value !== "Stale custom title",
+     "dirty PR title replaced by the new package's prefilled title");
 
   // corrupt main zip: abort and reset
   var realFetch3 = globalThis.fetch;

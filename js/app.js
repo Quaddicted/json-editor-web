@@ -341,6 +341,7 @@
     state.scanErrors = {};
     state.rawParseError = null;
     state.collapsedDirs = new Set();
+    qdTitleDirty = false;
     try {
       root.localStorage.removeItem(DRAFT_KEY);
     } catch (e) {
@@ -478,6 +479,14 @@
       }
     }
     return "package";
+  }
+
+  function resetQdTitle() {
+    qdTitleDirty = false;
+    var el = $("inp-qd-title");
+    if (el) {
+      el.value = qdAutoTitle();
+    }
   }
 
   function qdAutoTitle() {
@@ -766,6 +775,7 @@
     state.originText = canonicalText();
     state.rawParseError = null;
     state.scanErrors = {};
+    resetQdTitle();
     renderForm();
     updateAll();
     setStatus("Loaded metadata for " + sha256.slice(0, 12) + " from the Quaddicted API.");
@@ -872,6 +882,7 @@
       state.scanErrors = {};
       state.originText = canonicalText();
       state.rawParseError = null;
+      resetQdTitle();
       renderForm();
       updateAll();
       setStatus("Found existing metadata for this file in the Quaddicted API and loaded it.");
@@ -892,6 +903,7 @@
     state.origin = { type: "new", expectedSha256: sha256, filename: file.name };
     state.originText = canonicalText();
     state.rawParseError = null;
+    resetQdTitle();
     renderForm();
     updateAll();
     var kindMsg = scan.kind ? scan.kind : "not an archive (no files map added)";
