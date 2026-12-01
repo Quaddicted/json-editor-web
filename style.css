@@ -729,3 +729,92 @@ button.guide-button:disabled {
   filter: grayscale(0.7);
   opacity: 0.6;
 }
+
+/* ------------------------------------------------- extract mapping editor */
+
+.em-rules {
+  margin: 0.3rem 0 0.8rem;
+}
+
+.em-rule input {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+}
+
+.em-grid {
+  display: flex;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+
+.em-col {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+  background: var(--q-inset);
+  border: 1px solid var(--q-bevel-light);
+  border-radius: 3px;
+  padding: 0.3rem 0.5rem;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.em-col h4 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  color: var(--q-hint);
+}
+
+.em-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0.1rem 0;
+}
+
+.em-file {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.em-hit {
+  color: var(--q-gold-bright);
+}
+
+.em-miss {
+  color: var(--q-hint);
+}
+
+.em-ignore {
+  color: var(--q-warn);
+}
+
+.em-collision {
+  color: var(--q-danger);
+  font-weight: bold;
+}
+
+.em-badge {
+  font-size: 0.7rem;
+  color: var(--q-hint);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.em-badge-ignore {
+  color: var(--q-warn);
+}
+
+.em-rule-num {
+  min-width: 1.1rem;
+  color: var(--q-hint);
+  font-size: 0.9rem;
+  text-align: right;
+}
+
+.em-rule-ref {
+  font-size: 0.6rem;
+  color: var(--q-hint);
+  margin-left: 0.25rem;
+}

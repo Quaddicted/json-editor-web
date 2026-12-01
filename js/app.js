@@ -341,6 +341,7 @@
     state.scanErrors = {};
     state.rawParseError = null;
     state.collapsedDirs = new Set();
+    qdTitleDirty = false;
     try {
       root.localStorage.removeItem(DRAFT_KEY);
     } catch (e) {
@@ -478,6 +479,14 @@
       }
     }
     return "package";
+  }
+
+  function resetQdTitle() {
+    qdTitleDirty = false;
+    var el = $("inp-qd-title");
+    if (el) {
+      el.value = qdAutoTitle();
+    }
   }
 
   function qdAutoTitle() {
@@ -766,6 +775,7 @@
     state.originText = canonicalText();
     state.rawParseError = null;
     state.scanErrors = {};
+    resetQdTitle();
     renderForm();
     updateAll();
     setStatus("Loaded metadata for " + sha256.slice(0, 12) + " from the Quaddicted API.");
@@ -872,6 +882,7 @@
       state.scanErrors = {};
       state.originText = canonicalText();
       state.rawParseError = null;
+      resetQdTitle();
       renderForm();
       updateAll();
       setStatus("Found existing metadata for this file in the Quaddicted API and loaded it.");
@@ -892,6 +903,7 @@
     state.origin = { type: "new", expectedSha256: sha256, filename: file.name };
     state.originText = canonicalText();
     state.rawParseError = null;
+    resetQdTitle();
     renderForm();
     updateAll();
     var kindMsg = scan.kind ? scan.kind : "not an archive (no files map added)";
@@ -1333,6 +1345,11 @@
       secInstall.appendChild(mapList);
     }
     var mapAdd = h("div", { class: "row" });
+    mapAdd.appendChild(h("button", {
+      type: "button",
+      text: "Visual extract mapping editor",
+      onclick: openExtractMappingEditor
+    }));
     mapAdd.appendChild(h("button", {
       type: "button",
       text: "Add extractmapping",
@@ -2415,6 +2432,323 @@
     runGuide(spec);
   }
 
+  // ----------------------------------------------- extract mapping editor
+  // Resolves which target path each file of the archive gets for a given
+  // extractmapping, per the quaddicted-data wiki ("Installation extraction
+  // instructions"): the most specific (longest) matching rule wins; exact
+  // file rules rename verbatim; directory rules preserve the sub-path after
+  // the match (/foo -> /fart maps /foo/baz/boop to /fart/baz/boop);
+  // null targets and files without a matching rule are not installed.
+
+  function normalizeRulePath(p) {
+    var s = String(p || "");
+    return s.indexOf("/") === 0 ? s : "/" + s;
+  }
+
+  function resolveExtractTargets(filesObj, extractmapping) {
+    var mapping = extractmapping && typeof extractmapping === "object" &&
+      !Array.isArray(extractmapping) ? extractmapping : {};
+    var rules = Object.keys(mapping).map(function (from, index) {
+      return { from: normalizeRulePath(from), raw: mapping[from], number: index + 1 };
+    });
+    var out = [];
+    if (!filesObj || typeof filesObj !== "object" || Array.isArray(filesObj)) {
+      return out;
+    }
+    Object.keys(filesObj).sort().forEach(function (name) {
+      if (!name || name.slice(-1) === "/") {
+        return;
+      }
+      var src = "/" + name;
+      var rule = null;
+      var target = null;
+      for (var i = 0; i < rules.length; i++) {
+        if (rules[i].from === src) {
+          rule = rules[i];
+          break;
+        }
+      }
+      if (rule) {
+        target = rule.raw === null || rule.raw === undefined ? null : String(rule.raw);
+      } else {
+        var best = null;
+        for (var r = 0; r < rules.length; r++) {
+          var dir = rules[r].from.slice(-1) === "/" ? rules[r].from : rules[r].from + "/";
+          if (dir === "/" || src.indexOf(dir) === 0) {
+            if (!best || rules[r].from.length > best.from.length) {
+              best = rules[r];
+            }
+          }
+        }
+        if (best) {
+          rule = best;
+          if (best.raw !== null && best.raw !== undefined) {
+            var to = String(best.raw);
+            var remainder = best.from === "/" ? src.slice(1) :
+              (best.from.slice(-1) === "/" ? src.slice(best.from.length)
+                : src.slice(best.from.length + 1));
+            var toDir = to.slice(-1) === "/" ? to : to + "/";
+            if (to === "/") {
+              toDir = "/";
+            }
+            target = toDir + remainder;
+          }
+        }
+      }
+      out.push({
+        source: src,
+        target: target,
+        rule: rule ? rule.from : null,
+        ruleNumber: rule ? rule.number : null
+      });
+    });
+    return out;
+  }
+
+  function openExtractMappingEditor() {
+    var emCollapsedDirs = new Set();
+    if (!state.pkg) {
+      setStatus("Load or create a package first; the extract mapping editor fills in its data.");
+      return;
+    }
+    var snapshot = JSON.parse(JSON.stringify(state.pkg));
+    function mapping() {
+      if (!state.pkg.install || typeof state.pkg.install !== "object" ||
+          Array.isArray(state.pkg.install)) {
+        state.pkg.install = {};
+      }
+      if (!state.pkg.install.extractmapping || typeof state.pkg.install.extractmapping !== "object" ||
+          Array.isArray(state.pkg.install.extractmapping)) {
+        state.pkg.install.extractmapping = {};
+      }
+      return state.pkg.install.extractmapping;
+    }
+    var spec = {
+      title: "Extract mapping editor",
+      steps: [{
+        title: "Rules and installation preview",
+        render: function (box, ctx) {
+          var map = mapping();
+          box.appendChild(h("div", {
+            class: "hint",
+            text: "Rules map source paths (leading / = archive root) to target paths " +
+              "(leading / = the Quake directory). The most specific (longest) matching " +
+              "rule wins; directory rules preserve the sub-path after the match " +
+              "(e.g. /foo -> /fart maps /foo/baz/boop to /fart/baz/boop); " +
+              "an empty target ignores the matched files; files without a matching " +
+              "rule are not installed."
+          }));
+          var rulesBox = h("div", { class: "em-rules" });
+          var vizBox = h("div", { class: "em-viz" });
+
+          function renderViz() {
+            clear(vizBox);
+            var entries = resolveExtractTargets(state.pkg.files, mapping());
+            var targetCounts = {};
+            for (var i = 0; i < entries.length; i++) {
+              if (entries[i].target !== null) {
+                targetCounts[entries[i].target] = (targetCounts[entries[i].target] || 0) + 1;
+              }
+            }
+            var installed = 0;
+            for (var c = 0; c < entries.length; c++) {
+              if (entries[c].target !== null) {
+                installed++;
+              }
+            }
+            var grid = h("div", { class: "em-grid" });
+            var left = h("div", { class: "em-col" });
+            left.appendChild(h("h4", { text: "Included files (" + entries.length + ")" }));
+            var right = h("div", { class: "em-col" });
+            right.appendChild(h("h4", { text: "Installation result (" + installed + ")" }));
+            if (entries.length === 0) {
+              left.appendChild(h("div", {
+                class: "hint",
+                text: "No files map. Load or scan an archive to see the installation preview."
+              }));
+            }
+            for (var e = 0; e < entries.length; e++) {
+              (function (entry) {
+                var row = h("div", { class: "em-row" });
+                if (entry.target !== null) {
+                  row.appendChild(h("span", {
+                    class: "em-file em-hit",
+                    text: entry.source,
+                    title: entry.rule ? "via " + entry.rule : ""
+                  }));
+                  row.appendChild(h("span", {
+                    class: "em-badge",
+                    text: entry.rule ? "via rule " + entry.ruleNumber + " (" + entry.rule + ")" : ""
+                  }));
+                } else if (entry.rule) {
+                  row.appendChild(h("span", { class: "em-file em-ignore", text: entry.source }));
+                  row.appendChild(h("span", { class: "em-badge em-badge-ignore", text: "ignored" }));
+                } else {
+                  row.appendChild(h("span", { class: "em-file em-miss", text: entry.source }));
+                  row.appendChild(h("span", { class: "em-badge em-badge-ignore", text: "not installed" }));
+                }
+                left.appendChild(row);
+              })(entries[e]);
+            }
+            var sortedTargets = entries.filter(function (entry) { return entry.target !== null; })
+              .sort(function (a, b) { return a.target < b.target ? -1 : 1; });
+            var treeRoot = { dirs: {}, files: [], path: "" };
+            for (var t = 0; t < sortedTargets.length; t++) {
+              var targetEntry = sortedTargets[t];
+              var segs = targetEntry.target.slice(1).split("/");
+              var node = treeRoot;
+              var dirPath = "";
+              for (var s = 0; s < segs.length - 1; s++) {
+                dirPath += segs[s] + "/";
+                if (!node.dirs[segs[s]]) {
+                  node.dirs[segs[s]] = { dirs: {}, files: [], path: dirPath };
+                }
+                node = node.dirs[segs[s]];
+              }
+              node.files.push({
+                name: segs[segs.length - 1],
+                ruleNumber: targetEntry.ruleNumber,
+                collision: targetCounts[targetEntry.target] > 1,
+                source: targetEntry.source
+              });
+            }
+            function renderEmTree(container, node) {
+              var dirNames = Object.keys(node.dirs).sort();
+              for (var d = 0; d < dirNames.length; d++) {
+                (function (dirName) {
+                  var child = node.dirs[dirName];
+                  var isCollapsed = emCollapsedDirs.has(child.path);
+                  var row = h("div", { class: "tree-row dir-row" });
+                  var toggle = h("button", {
+                    type: "button",
+                    class: "tree-toggle",
+                    text: isCollapsed ? "+" : "-"
+                  });
+                  toggle.addEventListener("click", function () {
+                    if (emCollapsedDirs.has(child.path)) {
+                      emCollapsedDirs.delete(child.path);
+                    } else {
+                      emCollapsedDirs.add(child.path);
+                    }
+                    renderViz();
+                  });
+                  row.appendChild(toggle);
+                  row.appendChild(h("span", { class: "tree-name dir", text: dirName + "/" }));
+                  container.appendChild(row);
+                  if (!isCollapsed) {
+                    var childBox = h("div", { class: "files-tree nested" });
+                    renderEmTree(childBox, child);
+                    container.appendChild(childBox);
+                  }
+                })(dirNames[d]);
+              }
+              for (var f = 0; f < node.files.length; f++) {
+                (function (leaf) {
+                  var row = h("div", { class: "tree-row file-row" });
+                  row.appendChild(h("span", { class: "tree-toggle-spacer", text: "\u00b7" }));
+                  row.appendChild(h("span", {
+                    class: "tree-name" + (leaf.collision ? " em-collision" : ""),
+                    text: leaf.name,
+                    title: "from " + leaf.source +
+                      (leaf.collision ? " (multiple files map to this path!)" : "")
+                  }));
+                  row.appendChild(h("sup", { class: "em-rule-ref", text: String(leaf.ruleNumber) }));
+                  container.appendChild(row);
+                })(node.files[f]);
+              }
+            }
+            var treeBox = h("div", { class: "files-tree" });
+            renderEmTree(treeBox, treeRoot);
+            right.appendChild(treeBox);
+            grid.appendChild(left);
+            grid.appendChild(right);
+            vizBox.appendChild(grid);
+          }
+
+          function renderRules() {
+            clear(rulesBox);
+            var keys = Object.keys(map);
+            for (var k = 0; k < keys.length; k++) {
+              (function (src, number) {
+                var row = h("div", { class: "row em-rule" });
+                row.appendChild(h("span", { class: "em-rule-num", text: number + "." }));
+                var srcInput = h("input", { type: "text", value: src });
+                srcInput.addEventListener("change", function () {
+                  var v = srcInput.value;
+                  if (!v || v === src) {
+                    return;
+                  }
+                  var m = mapping();
+                  var target = m[src];
+                  delete m[src];
+                  m[v] = target;
+                  renderRules();
+                  renderViz();
+                });
+                row.appendChild(srcInput);
+                row.appendChild(h("span", { text: " \u2192 " }));
+                var targetInput = h("input", {
+                  type: "text",
+                  value: map[src] === null || map[src] === undefined ? "" : String(map[src])
+                });
+                targetInput.addEventListener("input", function () {
+                  mapping()[src] = targetInput.value === "" ? null : targetInput.value;
+                  renderViz();
+                });
+                row.appendChild(targetInput);
+                row.appendChild(h("button", {
+                  type: "button",
+                  class: "remove-x",
+                  text: "X",
+                  title: "Remove rule",
+                  onclick: function () {
+                    delete mapping()[src];
+                    renderRules();
+                    renderViz();
+                  }
+                }));
+                rulesBox.appendChild(row);
+              })(keys[k], k + 1);
+            }
+            var addRow = h("div", { class: "row" });
+            addRow.appendChild(h("button", {
+              type: "button",
+              text: "Add rule",
+              onclick: function () {
+                var m = mapping();
+                var i = 1;
+                while (m["/source/path" + (i > 1 ? i : "")] !== undefined) {
+                  i++;
+                }
+                m["/source/path" + (i > 1 ? i : "")] = "/target/path";
+                renderRules();
+                renderViz();
+              }
+            }));
+            rulesBox.appendChild(addRow);
+          }
+
+          box.appendChild(rulesBox);
+          box.appendChild(vizBox);
+          renderRules();
+          renderViz();
+        }
+      }],
+      onFinish: function () {
+        renderForm();
+        updateAll();
+        setStatus("Extract mapping editor finished; review the result in the form.");
+      },
+      onCancel: function () {
+        state.pkg = snapshot;
+        renderForm();
+        updateAll();
+        setStatus("Extract mapping editor cancelled; nothing was changed.");
+      }
+    };
+    runGuide(spec);
+  }
+
   // ------------------------------------------------------------------ boot
 
   function wire() {
@@ -2583,6 +2917,7 @@
       state: state,
       copyTagsFromSha: copyTagsFromSha,
       newFromFile: newFromFile,
+      resolveExtractTargets: resolveExtractTargets,
       loadPackageFromText: loadPackageFromText,
       updateAll: updateAll,
       renderForm: renderForm,

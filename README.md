@@ -76,6 +76,17 @@ contrast.
   for future interactive guides.
 - **Clear / reset everything**: returns the site to a pristine state (package,
   form, raw view, draft, paste panel and PR log; a saved PAT is kept).
+- **Visual extract mapping editor**: a modal ("Visual extract mapping editor" in
+  the Install section) for editing `install.extractmapping` with a live preview:
+  the rule list on top, all included archive files on the left (each annotated
+  with the rule that matched it, or marked "not installed"/"ignored"), and the
+  resulting installation paths on the right (with collision warnings when
+  several files land on the same target). Rule semantics per the
+  [quaddicted-data wiki](https://github.com/Quaddicted/quaddicted-data/wiki/WIP:-Installation-extraction-instructions):
+  the most specific (longest) matching rule wins, exact-file rules rename
+  verbatim, directory rules preserve the sub-path after the match (so
+  `/foo` -> `/fart` maps `/foo/baz/boop` to `/fart/baz/boop`), and
+  empty (null) targets ignore the matched files.
 - **Form editor**: Package (bytes and sha256 shown read-only — they come from
   the loaded file; description with live Markdown preview; json_version is not
   shown in the form, use the JSON editor for it), Tags (rows with autocompletion

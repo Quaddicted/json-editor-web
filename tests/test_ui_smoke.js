@@ -719,6 +719,147 @@ function sleep(ms) {
   ok(!("extract" in App.state.pkg.install) &&
      JSON.stringify(App.state.pkg.install.extractmapping) === JSON.stringify({ "/old": "/new" }),
      "remove extract button deletes only the legacy extract key");
+
+  // extract mapping resolution: the wiki example
+  var emFiles = {
+    "24h_jam/": {},
+    "24h_jam/24h_mukor.lit": {},
+    "24h_jam/24hjam.png": {},
+    "24h_jam/env/moonhigh_bk.tga": {},
+    "other.txt": {}
+  };
+  var emMap = {
+    "/24h_jam/": "/24h_jam/maps/",
+    "/24h_jam/24hjam.png": "/24h_jam/24jam.png",
+    "/24h_jam/env/": "/24h_jam/gfx/env/"
+  };
+  var res = App.resolveExtractTargets(emFiles, emMap);
+  ok(res.length === 4, "directory entries are not mapped");
+  function emFor(src) {
+    return res.filter(function (e) { return e.source === src; })[0];
+  }
+  ok(emFor("/24h_jam/24h_mukor.lit").target === "/24h_jam/maps/24h_mukor.lit" &&
+     emFor("/24h_jam/24h_mukor.lit").rule === "/24h_jam/" &&
+     emFor("/24h_jam/24h_mukor.lit").ruleNumber === 1,
+     "wiki example (corrected rule /24h_jam/): sub-path after the match preserved");
+  ok(emFor("/24h_jam/24hjam.png").target === "/24h_jam/24jam.png" &&
+     emFor("/24h_jam/24hjam.png").ruleNumber === 2,
+     "exact file rule renames verbatim and beats the root rule");
+  ok(emFor("/24h_jam/env/moonhigh_bk.tga").target === "/24h_jam/gfx/env/moonhigh_bk.tga" &&
+     emFor("/24h_jam/env/moonhigh_bk.tga").rule === "/24h_jam/env/" &&
+     emFor("/24h_jam/env/moonhigh_bk.tga").ruleNumber === 3,
+     "most specific directory rule wins");
+  ok(emFor("/other.txt").target === null && emFor("/other.txt").rule === null,
+     "files without a matching rule are not installed");
+  // remainder-preserving examples for directory rules
+  var resId = App.resolveExtractTargets({ "foo/bar": {} }, { "/": "/" });
+  ok(resId[0].target === "/foo/bar",
+     "rule / -> / keeps the sub-path intact (/foo/bar stays /foo/bar)");
+  var resFoo = App.resolveExtractTargets(
+    { "foo/bar": {}, "foo/baz/boop": {} },
+    { "/foo": "/" });
+  ok(resFoo[0].target === "/bar" && resFoo[1].target === "/baz/boop",
+     "rule /foo -> / strips the matched prefix only");
+  var resFart = App.resolveExtractTargets(
+    { "foo/bar": {}, "foo/baz/boop": {} },
+    { "/foo": "/fart" });
+  ok(resFart[0].target === "/fart/bar" && resFart[1].target === "/fart/baz/boop",
+     "rule /foo -> /fart maps into the target with the remainder");
+  var resRoot = App.resolveExtractTargets(
+    { "jam/x.bsp": {}, "other/y.bsp": {} },
+    { "/": "/jam/maps/" });
+  ok(resRoot[0].target === "/jam/maps/jam/x.bsp" &&
+     resRoot[1].target === "/jam/maps/other/y.bsp",
+     "root rule preserves the full sub-path (no implicit absorption)");
+  var resNoMatch = App.resolveExtractTargets({ "docs/readme.txt": {} }, { "/maps/": "/x/" });
+  ok(resNoMatch[0].target === null && resNoMatch[0].rule === null,
+     "files without a matching rule are not installed");
+  var resIgnore = App.resolveExtractTargets({ "a.txt": {}, "sub/b.txt": {} },
+    { "/": null, "/sub/": "/x/" });
+  ok(resIgnore[0].target === null && resIgnore[0].rule === "/",
+     "null target ignores matched files");
+  ok(resIgnore[1].target === "/x/b.txt",
+     "specific rule overrides the ignoring root rule");
+
+  // extract mapping editor GUI
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64),
+    install: { extractmapping: { "/maps/": "/mymod/maps/" } },
+    files: {
+      "maps/a.bsp": { bytes: 1, sha256: "c".repeat(64) },
+      "docs/readme.txt": { bytes: 1, sha256: "d".repeat(64) }
+    }
+  }), { type: "paste", expectedSha256: null, filename: null });
+  var emEditorBtn = findAll(registry["form-pane"], function (c) {
+    return c.tagName === "button" && c.textContent === "Visual extract mapping editor";
+  })[0];
+  ok(emEditorBtn !== undefined, "visual extract mapping editor button rendered");
+  emEditorBtn.click();
+  var emWiz = findAll(document.body, function (c) {
+    return c.attrs["class"] === "guide-overlay";
+  })[0];
+  ok(emWiz !== undefined, "extract mapping editor opens in a modal");
+  var emHits = findAll(emWiz, function (c) {
+    return c.attrs["class"] === "em-file em-hit";
+  });
+  ok(emHits.some(function (c) { return c.textContent === "/maps/a.bsp"; }),
+     "matched source file shown as installed on the left side");
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name" && c.textContent === "a.bsp";
+  }).length === 1, "installation result is a tree of file names");
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name dir" && c.textContent === "mymod/";
+  }).length === 1 && findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name dir" && c.textContent === "maps/";
+  }).length === 1, "installation result nests directories");
+  ok(findAll(emWiz, function (c) {
+    return c.tagName === "sup" && c.attrs["class"] === "em-rule-ref" && c.textContent === "1";
+  }).length === 1, "matched rule number shown as tiny superscript");
+  var emMisses = findAll(emWiz, function (c) {
+    return c.attrs["class"] === "em-file em-miss";
+  });
+  ok(emMisses.some(function (c) { return c.textContent === "/docs/readme.txt"; }),
+     "unmatched file shown as not installed");
+  var emTargetInputs = findAll(emWiz, function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  });
+  ok(emTargetInputs.length === 2, "editor shows the rule source and target");
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "em-rule-num" && c.textContent === "1.";
+  }).length === 1, "rules are numbered");
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "em-badge" &&
+      c.textContent === "via rule 1 (/maps/)";
+  }).length === 1, "installed file badges show the matching rule number");
+  emTargetInputs[1].value = "/mymod/maps2/";
+  (emTargetInputs[1].listeners.input || []).forEach(function (fn) { fn(); });
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name dir" && c.textContent === "maps2/";
+  }).length === 1, "installation tree updates live while editing");
+  var emDirToggles = findAll(emWiz, function (c) {
+    return c.tagName === "button" && c.attrs["class"] === "tree-toggle";
+  });
+  emDirToggles[0].click();
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name" && c.textContent === "a.bsp";
+  }).length === 0, "installation tree directories collapse");
+  emDirToggles = findAll(emWiz, function (c) {
+    return c.tagName === "button" && c.attrs["class"] === "tree-toggle";
+  });
+  emDirToggles[0].click();
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name" && c.textContent === "a.bsp";
+  }).length === 1, "installation tree directories expand again");
+  findAll(emWiz, function (c) {
+    return c.tagName === "button" && c.textContent === "Finish";
+  })[0].click();
+  ok(findAll(document.body, function (c) {
+    return c.attrs["class"] === "guide-overlay";
+  }).length === 0, "extract mapping editor closes on finish");
+  ok(JSON.stringify(App.state.pkg.install.extractmapping) ===
+     JSON.stringify({ "/maps/": "/mymod/maps2/" }),
+     "edited rule applied to the package");
   ok(findAll(registry["form-pane"], function (c) {
     return c.tagName === "button" && c.attrs["title"] === "Remove install";
   }).length === 0, "no button removes the whole install section");
@@ -754,6 +895,9 @@ function sleep(ms) {
   globalThis.fetch = async function () {
     return { ok: true, status: 200, json: async function () { return []; } };
   };
+  // an edited (dirty) PR title must be cleared when a new package is loaded
+  registry["inp-qd-title"].value = "Stale custom title";
+  (registry["inp-qd-title"].listeners.input || []).forEach(function (fn) { fn(); });
   await App.newFromFile(fakeFile("test.zip", zipBytes));
   globalThis.fetch = realFetch2;
   ok(App.state.pkg.json_version === "2025.09.27", "no API metadata: new package prefilled");
@@ -761,6 +905,9 @@ function sleep(ms) {
      "scan files map present for new package");
   ok(registry["status"].textContent.indexOf("New package for test.zip") !== -1,
      "status reports new package");
+  ok(registry["inp-qd-title"].value.indexOf("Add package: ") === 0 &&
+     registry["inp-qd-title"].value !== "Stale custom title",
+     "dirty PR title replaced by the new package's prefilled title");
 
   // corrupt main zip: abort and reset
   var realFetch3 = globalThis.fetch;
