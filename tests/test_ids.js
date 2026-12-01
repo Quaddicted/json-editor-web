@@ -44,7 +44,7 @@ referencedIds.forEach(function (id) {
 var srcRe = /<script src="([^"]+)"><\/script>/g;
 var srcs = [];
 while ((m = srcRe.exec(html)) !== null) {
-  srcs.push(m[1]);
+  srcs.push(m[1].split("?")[0]);
 }
 ok(srcs.length >= 6, "index.html loads " + srcs.length + " scripts");
 srcs.forEach(function (src) {
