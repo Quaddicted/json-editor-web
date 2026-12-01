@@ -63,6 +63,17 @@ while ((m = idRegex.exec(html)) !== null) {
   registry[m[1]] = makeElement(m[1]);
 }
 
+// cache busting: every stylesheet and script reference must carry a ?v=
+// parameter, and all of them must use the same version
+var bustMatches = html.match(/(?:src|href)="[^"?]+\?v=(\d+)"/g) || [];
+var bustCount = (html.match(/<script src="js\//g) || []).length +
+  (html.match(/<link rel="stylesheet"/) || []).length;
+ok(bustMatches.length === bustCount && bustCount > 0,
+   "every stylesheet and script has a cache-busting ?v= parameter");
+ok(new Set(bustMatches.map(function (ref) {
+  return ref.slice(ref.indexOf("?v=") + 3, ref.length - 1);
+})).size === 1, "all cache-busting versions are identical");
+
 globalThis.document = {
   readyState: "complete",
   activeElement: null,
