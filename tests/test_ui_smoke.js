@@ -549,6 +549,32 @@ function sleep(ms) {
   }), { type: "paste", expectedSha256: null, filename: null });
   ok(registry["btn-guide"].disabled === false,
      "guided entry button enabled with a package loaded");
+  // stale "Submitted!" result must be cleared when a package is loaded
+  registry["qd-result"].appendChild(globalThis.document.createTextNode("Submitted!"));
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64)
+  }), { type: "paste", expectedSha256: null, filename: null });
+  ok(registry["qd-result"].children.length === 0,
+     "stale Submitted! result cleared when a package is loaded");
+  // PR title reflects how the package was loaded
+  ok(registry["inp-qd-title"].value.indexOf("Add package: ") === 0,
+     "PR title says Add package for a freshly loaded package");
+  App.state.origin = { type: "api", expectedSha256: App.state.pkg.sha256, filename: null };
+  App.updateAll();
+  ok(registry["inp-qd-title"].value.indexOf("Update: ") === 0,
+     "PR title says Update for an API-loaded package");
+  App.state.origin = { type: "paste", expectedSha256: App.state.pkg.sha256, filename: null };
+  App.updateAll();
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64),
+    files: {
+      "start.bsp": { bytes: 1, sha256: "c".repeat(64) },
+      "maps/mymap.bsp": { bytes: 2, sha256: "d".repeat(64) },
+      "inner.zip": { bytes: 3, sha256: "e".repeat(64), files: { "x.bsp": { bytes: 4, sha256: "f".repeat(64) } } }
+    }
+  }), { type: "paste", expectedSha256: null, filename: null });
   guideBtn.click();
   function guideOverlay() {
     return findAll(document.body, function (c) {
@@ -567,6 +593,8 @@ function sleep(ms) {
   }
   var wiz = guideOverlay();
   ok(wiz !== undefined, "wizard opens with a package loaded");
+  ok(App.state.pkg.tags.indexOf("game=quake") !== -1,
+     "guided entry prefills the game tag with quake");
   var stepTitle = findAll(wiz, function (c) { return c.tagName === "h3"; })[0];
   ok(stepTitle.textContent.indexOf("1/3") !== -1 && stepTitle.textContent.indexOf("Basics") !== -1,
      "wizard starts at the Basics step");
@@ -601,6 +629,11 @@ function sleep(ms) {
   anyLinkInput.value = "https://www.example.com/other";
   (anyLinkInput.listeners.input || []).forEach(function (fn) { fn(); });
   navBtn(wiz, "Next").click();
+  var gameInput = findAll(guideRow(wiz, "game"), function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  ok(gameInput && gameInput.value === "quake",
+     "Classification step shows the game field prefilled with quake");
   // Classification: type checkboxes drive the dynamic fields
   var typeCbs = findAll(guideRow(wiz, "type"), function (c) {
     return c.tagName === "input" && c.attrs["type"] === "checkbox";
