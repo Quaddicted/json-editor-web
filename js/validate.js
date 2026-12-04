@@ -394,7 +394,10 @@
               if (mapKeys[mk][0] !== "/") {
                 warn("install.extractmapping", "Key should have a leading '/': " + mapKeys[mk]);
               }
-              if (typeof mapping[mapKeys[mk]] !== "string" || mapping[mapKeys[mk]][0] !== "/") {
+              var mapValue = mapping[mapKeys[mk]];
+              if (mapValue === null || mapValue === "") {
+                /* empty/null target is fine: the file is simply not installed */
+              } else if (typeof mapValue !== "string" || mapValue[0] !== "/") {
                 warn("install.extractmapping", "Value for '" + mapKeys[mk] + "' should have a leading '/'.");
               }
             }
