@@ -269,6 +269,18 @@ function sleep(ms) {
     return c.tagName === "button" && c.textContent === "Add filebase URL";
   })[0];
   ok(filebaseBtn === undefined, "Add filebase URL button removed");
+  // clearing a URL input must NOT remove the row; only the X button does
+  var urlInput = findAll(urlRows[0], function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  })[0];
+  urlInput.value = "";
+  (urlInput.listeners.input || []).forEach(function (fn) { fn(); });
+  ok(App.state.pkg.urls.length === 2 && App.state.pkg.urls[0] === "",
+     "clearing a URL input keeps the row (removed only via X)");
+  var urlRowsAfter = findAll(registry["form-pane"], function (c) {
+    return c.attrs["class"] === "row url-row";
+  });
+  ok(urlRowsAfter.length === 2, "empty URL row still rendered");
   urlX.click();
   ok(App.state.pkg.urls.length === 1, "X button removes the URL");
 

@@ -1255,14 +1255,8 @@
           if (!Array.isArray(state.pkg.urls)) {
             state.pkg.urls = [];
           }
-          if (v) {
-            state.pkg.urls[index] = v;
-            scheduleUpdateAll();
-          } else {
-            state.pkg.urls.splice(index, 1);
-            renderForm();
-            updateAll();
-          }
+          state.pkg.urls[index] = v;
+          scheduleUpdateAll();
         }));
         urlsList.appendChild(row);
       })(u);

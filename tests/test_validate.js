@@ -201,6 +201,12 @@ var extractmapping = { bytes: 10, sha256: "a".repeat(64), install: {
 } };
 var mapWarns = pkgErrors(extractmapping).warnings.map(function (w) { return w.message; });
 ok(mapWarns.some(function (m) { return m.indexOf("leading") !== -1; }), "missing leading slash warned");
+var ignoreRules = { bytes: 10, sha256: "a".repeat(64), install: {
+  extractmapping: { "/source.txt": null, "/other.txt": "", "/third.txt": "/ok/" }
+} };
+var ignoreWarns = pkgErrors(ignoreRules).warnings.map(function (w) { return w.message; });
+ok(!ignoreWarns.some(function (m) { return m.indexOf("leading") !== -1; }),
+  "empty/null extractmapping targets are accepted (not installed)");
 var legacy = { bytes: 10, sha256: "a".repeat(64), install: { extract: "{base}/id1/maps/" } };
 ok(pkgErrors(legacy).warnings.some(function (w) { return w.message.indexOf("extractmapping") !== -1; }), "legacy extract warned");
 var zipbasedir = { bytes: 10, sha256: "a".repeat(64), tags: ["zipbasedir=id1/maps/"] };
