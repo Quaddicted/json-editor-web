@@ -20,6 +20,11 @@ it, and all ongoing development continues here.** This is a static page; there i
   nonce onto every `<style>` it creates, so `style-src` needs neither
   `'unsafe-inline'` nor a hash. Script sources remain strictly `'self'`.
 
+Asset caching: `index.html` references `style.css` and all `js/` scripts
+with a `?v=YYYYMMDDNN` cache-buster. **Bump the version on every reference**
+whenever any stylesheet or script changes (a smoke test fails if a reference
+is missing the parameter or the versions drift apart).
+
 The CodeMirror 6 bundle in `js/vendor/codemirror6.bundle.js` was built with
 esbuild from `codemirror` (basicSetup, EditorView), `@codemirror/lang-json`,
 plus `@codemirror/language` (`HighlightStyle`, `syntaxHighlighting`) and

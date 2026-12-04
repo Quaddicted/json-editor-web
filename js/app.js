@@ -342,6 +342,7 @@
     state.rawParseError = null;
     state.collapsedDirs = new Set();
     qdTitleDirty = false;
+    clearQdResult();
     try {
       root.localStorage.removeItem(DRAFT_KEY);
     } catch (e) {
@@ -487,6 +488,7 @@
     if (el) {
       el.value = qdAutoTitle();
     }
+    clearQdResult();
   }
 
   function qdAutoTitle() {
@@ -494,7 +496,17 @@
     if (!p || !Validate.isValidSha256(p.sha256)) {
       return "";
     }
-    return "Add package: " + qdTitleValue(p) + " (" + p.sha256.slice(0, 12) + ")";
+    var prefix = state.origin && state.origin.type === "api"
+      ? "Update: "
+      : "Add package: ";
+    return prefix + qdTitleValue(p) + " (" + p.sha256.slice(0, 12) + ")";
+  }
+
+  function clearQdResult() {
+    var box = $("qd-result");
+    if (box) {
+      clear(box);
+    }
   }
 
   function setQdResult(link, message) {
@@ -938,8 +950,8 @@
       return false;
     }
     state.pkg = parsed;
-    qdTitleDirty = false;
     state.origin = origin || { type: "paste", expectedSha256: null, filename: null };
+    resetQdTitle();
     state.originText = canonicalText();
     state.rawParseError = null;
     state.scanErrors = {};
@@ -2223,6 +2235,13 @@
           get: function () { return tagValue("commandline"); },
           set: function (v) { setSingleTag("commandline", v); }
         };
+      case "game":
+        return {
+          id: "game", label: "game", widget: "combo", options: Tagdata.KNOWN_VALUES.game,
+          hint: "Prefilled with quake; the game this package is for.",
+          get: function () { return tagValue("game"); },
+          set: function (v) { setSingleTag("game", v); }
+        };
       case "map_size":
         return {
           id: "map_size", label: "map_size", widget: "combo", options: Tagdata.KNOWN_VALUES.map_size,
@@ -2327,6 +2346,9 @@
       return;
     }
     var snapshot = JSON.parse(JSON.stringify(state.pkg));
+    if (!tagValue("game")) {
+      setSingleTag("game", "quake");
+    }
     var spec = {
       title: "Guided entry",
       steps: [
@@ -2381,6 +2403,14 @@
         {
           title: "Classification",
           render: function (box, ctx) {
+            box.appendChild(guideField({
+              id: "game", label: "game", widget: "combo",
+              options: Tagdata.KNOWN_VALUES.game,
+              hint: "Prefilled with quake; the game this package is for.",
+              get: function () { return tagValue("game"); },
+              set: function (v) { setSingleTag("game", v); },
+              refresh: ctx.refresh
+            }));
             box.appendChild(guideField({
               id: "type", label: "type (may pick several)", widget: "checkboxes",
               options: Tagdata.KNOWN_VALUES.type,
