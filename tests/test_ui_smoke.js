@@ -509,8 +509,46 @@ function sleep(ms) {
   });
   ok(srcInputs.length === 2 && srcInputs[0].value === "/old/source",
      "mapping row has source and target inputs");
-  ok((srcInputs[0].listeners.input || []).length === 0,
-     "source input does not re-render on every keystroke");
+  ok((srcInputs[0].listeners.input || []).length > 0,
+     "source input has live listeners (path suggestions)");
+  // path autocompletion from the package's files map
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64),
+    install: { extractmapping: { "/old/source": "/target" } },
+    files: {
+      "pak0.pak": { bytes: 1, sha256: "c".repeat(64) },
+      "maps/mymap.bsp": { bytes: 1, sha256: "d".repeat(64) }
+    }
+  }), { type: "paste", expectedSha256: null, filename: null });
+  mapRows = findAll(registry["form-pane"], function (c) {
+    return c.attrs["class"] === "row mapping-row";
+  });
+  srcInputs = findAll(mapRows[0], function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  });
+  srcInputs[0].value = "/map";
+  (srcInputs[0].listeners.input || []).forEach(function (fn) { fn(); });
+  var emSuggestBox = findAll(registry["form-pane"], function (c) {
+    return c.attrs["class"] === "suggest-box";
+  })[0];
+  ok(emSuggestBox !== undefined, "focusing/typing shows path suggestions");
+  var emSuggestItems = findAll(emSuggestBox, function (c) {
+    return c.tagName === "button" && c.attrs["class"] === "suggest-item";
+  });
+  ok(emSuggestItems.some(function (c) { return c.textContent === "/maps/mymap.bsp"; }) &&
+     emSuggestItems.some(function (c) { return c.textContent === "/maps/"; }),
+     "suggestions come from the package's files and directories");
+  emSuggestItems.filter(function (c) { return c.textContent === "/maps/mymap.bsp"; })[0].click();
+  ok(JSON.stringify(App.state.pkg.install.extractmapping) ===
+     JSON.stringify({ "/maps/mymap.bsp": "/target" }),
+     "picking a suggestion renames the rule source");
+  mapRows = findAll(registry["form-pane"], function (c) {
+    return c.attrs["class"] === "row mapping-row";
+  });
+  srcInputs = findAll(mapRows[0], function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  });
   srcInputs[0].value = "/new/source";
   (srcInputs[0].listeners.change || []).forEach(function (fn) { fn(); });
   ok(JSON.stringify(App.state.pkg.install.extractmapping) === JSON.stringify({ "/new/source": "/target" }),
@@ -888,6 +926,42 @@ function sleep(ms) {
     return c.attrs["class"] === "em-badge" &&
       c.textContent === "via rule 1 (/maps/)";
   }).length === 1, "installed file badges show the matching rule number");
+  // path autocompletion inside the visual editor
+  emTargetInputs[0].value = "/ma";
+  (emTargetInputs[0].listeners.input || []).forEach(function (fn) { fn(); });
+  var emRuleSuggestBox = findAll(emWiz, function (c) {
+    return c.attrs["class"] === "suggest-box";
+  })[0];
+  ok(emRuleSuggestBox !== undefined, "typing in a rule source shows path suggestions");
+  var emRuleSuggestItems = findAll(emRuleSuggestBox, function (c) {
+    return c.tagName === "button" && c.attrs["class"] === "suggest-item";
+  });
+  ok(emRuleSuggestItems.some(function (c) { return c.textContent === "/maps/a.bsp"; }) &&
+     emRuleSuggestItems.some(function (c) { return c.textContent === "/maps/"; }),
+     "editor suggestions come from the package files too");
+  emRuleSuggestItems.filter(function (c) { return c.textContent === "/maps/a.bsp"; })[0].click();
+  emTargetInputs = findAll(emWiz, function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  });
+  ok(emTargetInputs[0].value === "/maps/a.bsp" &&
+     JSON.stringify(App.state.pkg.install.extractmapping) ===
+     JSON.stringify({ "/maps/a.bsp": "/mymod/maps/" }),
+     "picking an editor suggestion renames the rule source");
+  // pick the directory suggestion to return to a directory rule for the rest
+  emTargetInputs[0].value = "/maps";
+  (emTargetInputs[0].listeners.input || []).forEach(function (fn) { fn(); });
+  emRuleSuggestItems = findAll(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "suggest-box";
+  })[0], function (c) {
+    return c.tagName === "button" && c.attrs["class"] === "suggest-item";
+  });
+  emRuleSuggestItems.filter(function (c) { return c.textContent === "/maps/"; })[0].click();
+  emTargetInputs = findAll(emWiz, function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  });
+  ok(findAll(emWiz, function (c) {
+    return c.attrs["class"] === "tree-name" && c.textContent === "a.bsp";
+  }).length === 1, "picking the directory suggestion restores the directory rule");
   emTargetInputs[1].value = "/mymod/maps2/";
   (emTargetInputs[1].listeners.input || []).forEach(function (fn) { fn(); });
   ok(findAll(emWiz, function (c) {
