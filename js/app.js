@@ -1316,6 +1316,7 @@
       var mapList = h("div", { class: "mapping-list" });
       for (var m = 0; m < mapKeys.length; m++) {
         (function (src) {
+          var wrapper = h("div", { class: "mapping-entry" });
           var row = h("div", { class: "row mapping-row" });
           var srcInput = h("input", { type: "text", value: src });
           srcInput.addEventListener("change", function () {
@@ -1329,6 +1330,32 @@
             mapping[v] = target;
             renderForm();
             updateAll();
+          });
+          var pathBox = h("div", { class: "suggest-box hidden" });
+          function hidePathSuggestions() {
+            clear(pathBox);
+            pathBox.setAttribute("class", "suggest-box hidden");
+          }
+          function refreshPathSuggestions() {
+            fillPathSuggestions(srcInput.value, pathBox, function (chosen) {
+              srcInput.value = chosen;
+              hidePathSuggestions();
+              var mapping = state.pkg.install.extractmapping;
+              if (chosen && chosen !== src) {
+                var target = mapping[src];
+                delete mapping[src];
+                mapping[chosen] = target;
+              }
+              renderForm();
+              updateAll();
+            });
+          }
+          srcInput.addEventListener("input", refreshPathSuggestions);
+          srcInput.addEventListener("focus", refreshPathSuggestions);
+          srcInput.addEventListener("keydown", function (e) {
+            if (e && e.key === "Escape") {
+              hidePathSuggestions();
+            }
           });
           row.appendChild(srcInput);
           row.appendChild(h("span", { text: " \u2192 " }));
@@ -1345,7 +1372,9 @@
               updateAll();
             }
           }));
-          mapList.appendChild(row);
+          wrapper.appendChild(row);
+          wrapper.appendChild(pathBox);
+          mapList.appendChild(wrapper);
         })(mapKeys[m]);
       }
       secInstall.appendChild(mapList);
@@ -1489,6 +1518,76 @@
     updateAll();
     setStatus("Copied " + added + " tag(s) from " + sha.slice(0, 12) +
       " (filename tag and duplicates skipped).");
+  }
+
+  // Candidate source paths for extractmapping rules: every file and
+  // directory of the package's files map (plus implied parent directories).
+  function packagePathSuggestions() {
+    var paths = [];
+    var seen = {};
+    var filesObj = state.pkg && state.pkg.files;
+    if (!filesObj || typeof filesObj !== "object" || Array.isArray(filesObj)) {
+      return paths;
+    }
+    function add(p) {
+      if (p && !seen[p]) {
+        seen[p] = true;
+        paths.push(p);
+      }
+    }
+    Object.keys(filesObj).forEach(function (name) {
+      var clean = name.slice(-1) === "/" ? name.slice(0, -1) : name;
+      add("/" + clean);
+      var slash = clean.indexOf("/");
+      while (slash !== -1) {
+        add("/" + clean.slice(0, slash + 1));
+        slash = clean.indexOf("/", slash + 1);
+      }
+    });
+    paths.sort();
+    return paths;
+  }
+
+  function fillPathSuggestions(value, box, onPick) {
+    clear(box);
+    var v = String(value || "");
+    if (!v) {
+      box.setAttribute("class", "suggest-box hidden");
+      return;
+    }
+    var lowerV = v.toLowerCase();
+    var candidates = packagePathSuggestions();
+    var matches = [];
+    for (var i = 0; i < candidates.length && matches.length < 12; i++) {
+      if (candidates[i].toLowerCase().indexOf(lowerV) !== -1) {
+        matches.push(candidates[i]);
+      }
+    }
+    if (!matches.length) {
+      box.setAttribute("class", "suggest-box hidden");
+      return;
+    }
+    box.setAttribute("class", "suggest-box");
+    for (var m = 0; m < matches.length; m++) {
+      (function (path) {
+        var item = h("button", {
+          type: "button",
+          class: "suggest-item",
+          text: path,
+          onclick: function () {
+            onPick(path);
+          }
+        });
+        item.addEventListener("mousedown", function (e) {
+          // keep the focus in the input so its change event (which would
+          // re-render the form and destroy this box) does not fire on click
+          if (e && e.preventDefault) {
+            e.preventDefault();
+          }
+        });
+        box.appendChild(item);
+      })(matches[m]);
+    }
   }
 
   function fillTagSuggestions(value, box, onPick) {
@@ -2494,6 +2593,15 @@
       }
       if (rule) {
         target = rule.raw === null || rule.raw === undefined ? null : String(rule.raw);
+        if (target === "") {
+          target = null;
+        }
+        // a target ending in '/' is a directory target: keep the file name
+        // (e.g. /foo -> / results in /foo), otherwise rename verbatim
+        if (target !== null && target.slice(-1) === "/") {
+          var toDir = target === "/" ? "/" : target;
+          target = toDir + src.slice(src.lastIndexOf("/") + 1);
+        }
       } else {
         var best = null;
         for (var r = 0; r < rules.length; r++) {
@@ -2694,6 +2802,7 @@
             var keys = Object.keys(map);
             for (var k = 0; k < keys.length; k++) {
               (function (src, number) {
+                var wrapper = h("div", { class: "em-rule-entry" });
                 var row = h("div", { class: "row em-rule" });
                 row.appendChild(h("span", { class: "em-rule-num", text: number + "." }));
                 var srcInput = h("input", { type: "text", value: src });
@@ -2708,6 +2817,32 @@
                   m[v] = target;
                   renderRules();
                   renderViz();
+                });
+                var pathBox = h("div", { class: "suggest-box hidden" });
+                function hidePathSuggestions() {
+                  clear(pathBox);
+                  pathBox.setAttribute("class", "suggest-box hidden");
+                }
+                function refreshPathSuggestions() {
+                  fillPathSuggestions(srcInput.value, pathBox, function (chosen) {
+                    srcInput.value = chosen;
+                    hidePathSuggestions();
+                    var m = mapping();
+                    if (chosen && chosen !== src) {
+                      var target = m[src];
+                      delete m[src];
+                      m[chosen] = target;
+                    }
+                    renderRules();
+                    renderViz();
+                  });
+                }
+                srcInput.addEventListener("input", refreshPathSuggestions);
+                srcInput.addEventListener("focus", refreshPathSuggestions);
+                srcInput.addEventListener("keydown", function (e) {
+                  if (e && e.key === "Escape") {
+                    hidePathSuggestions();
+                  }
                 });
                 row.appendChild(srcInput);
                 row.appendChild(h("span", { text: " \u2192 " }));
@@ -2731,7 +2866,9 @@
                     renderViz();
                   }
                 }));
-                rulesBox.appendChild(row);
+                wrapper.appendChild(row);
+                wrapper.appendChild(pathBox);
+                rulesBox.appendChild(wrapper);
               })(keys[k], k + 1);
             }
             var addRow = h("div", { class: "row" });

@@ -81,6 +81,10 @@ contrast.
   for future interactive guides.
 - **Clear / reset everything**: returns the site to a pristine state (package,
   form, raw view, draft, paste panel and PR log; a saved PAT is kept).
+- **Extractmapping autocompletion**: the rule source inputs in the Install
+  section and in the visual editor suggest paths from the package's `files`
+  map (files and directories, matched anywhere in the path); picking a
+  suggestion renames the rule source.
 - **Visual extract mapping editor**: a modal ("Visual extract mapping editor" in
   the Install section) for editing `install.extractmapping` with a live preview:
   the rule list on top, all included archive files on the left (each annotated

@@ -818,3 +818,8 @@ button.guide-button:disabled {
   color: var(--q-hint);
   margin-left: 0.25rem;
 }
+
+.mapping-entry,
+.em-rule-entry {
+  display: block;
+}
