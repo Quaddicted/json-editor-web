@@ -539,6 +539,10 @@ function sleep(ms) {
   ok(emSuggestItems.some(function (c) { return c.textContent === "/maps/mymap.bsp"; }) &&
      emSuggestItems.some(function (c) { return c.textContent === "/maps/"; }),
      "suggestions come from the package's files and directories");
+  ok(emSuggestItems.every(function (c) {
+    return c.textContent === "/maps/mymap.bsp" || c.textContent === "/maps/" ||
+      c.textContent === "/pak0.pak";
+  }), "suggestions are only full file or directory paths (no character prefixes)");
   emSuggestItems.filter(function (c) { return c.textContent === "/maps/mymap.bsp"; })[0].click();
   ok(JSON.stringify(App.state.pkg.install.extractmapping) ===
      JSON.stringify({ "/maps/mymap.bsp": "/target" }),
@@ -874,6 +878,12 @@ function sleep(ms) {
      "null target ignores matched files");
   ok(resIgnore[1].target === "/x/b.txt",
      "specific rule overrides the ignoring root rule");
+  var resFileToRoot = App.resolveExtractTargets({ "foo": {} }, { "/foo": "/" });
+  ok(resFileToRoot[0].target === "/foo",
+     "exact rule with a directory target keeps the file name (/foo -> / gives /foo)");
+  var resFileToEmpty = App.resolveExtractTargets({ "foo": {} }, { "/foo": "" });
+  ok(resFileToEmpty[0].target === null,
+     "empty string target means the file is not installed");
 
   // extract mapping editor GUI
   App.loadPackageFromText(JSON.stringify({

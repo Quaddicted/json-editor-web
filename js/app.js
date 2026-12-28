@@ -1541,7 +1541,11 @@
       var dir = clean.slice(0, clean.lastIndexOf("/"));
       while (dir) {
         add("/" + dir + "/");
-        dir = dir.slice(0, dir.lastIndexOf("/"));
+        var slash = dir.lastIndexOf("/");
+        if (slash === -1) {
+          break;
+        }
+        dir = dir.slice(0, slash);
       }
     });
     paths.sort();
@@ -1570,14 +1574,22 @@
     box.setAttribute("class", "suggest-box");
     for (var m = 0; m < matches.length; m++) {
       (function (path) {
-        box.appendChild(h("button", {
+        var item = h("button", {
           type: "button",
           class: "suggest-item",
           text: path,
           onclick: function () {
             onPick(path);
           }
-        }));
+        });
+        item.addEventListener("mousedown", function (e) {
+          // keep the focus in the input so its change event (which would
+          // re-render the form and destroy this box) does not fire on click
+          if (e && e.preventDefault) {
+            e.preventDefault();
+          }
+        });
+        box.appendChild(item);
       })(matches[m]);
     }
   }
@@ -2585,6 +2597,15 @@
       }
       if (rule) {
         target = rule.raw === null || rule.raw === undefined ? null : String(rule.raw);
+        if (target === "") {
+          target = null;
+        }
+        // a target ending in '/' is a directory target: keep the file name
+        // (e.g. /foo -> / results in /foo), otherwise rename verbatim
+        if (target !== null && target.slice(-1) === "/") {
+          var toDir = target === "/" ? "/" : target;
+          target = toDir + src.slice(src.lastIndexOf("/") + 1);
+        }
       } else {
         var best = null;
         for (var r = 0; r < rules.length; r++) {
