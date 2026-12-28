@@ -1538,14 +1538,10 @@
     Object.keys(filesObj).forEach(function (name) {
       var clean = name.slice(-1) === "/" ? name.slice(0, -1) : name;
       add("/" + clean);
-      var dir = clean.slice(0, clean.lastIndexOf("/"));
-      while (dir) {
-        add("/" + dir + "/");
-        var slash = dir.lastIndexOf("/");
-        if (slash === -1) {
-          break;
-        }
-        dir = dir.slice(0, slash);
+      var slash = clean.indexOf("/");
+      while (slash !== -1) {
+        add("/" + clean.slice(0, slash + 1));
+        slash = clean.indexOf("/", slash + 1);
       }
     });
     paths.sort();

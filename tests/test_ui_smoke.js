@@ -557,6 +557,38 @@ function sleep(ms) {
   (srcInputs[0].listeners.change || []).forEach(function (fn) { fn(); });
   ok(JSON.stringify(App.state.pkg.install.extractmapping) === JSON.stringify({ "/new/source": "/target" }),
      "source key renamed when the change is committed");
+  // regression: a top-level file must not produce a chopped directory candidate
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64),
+    install: { extractmapping: { "/x": "/y" } },
+    files: { "basetohell.map": { bytes: 1, sha256: "c".repeat(64) } }
+  }), { type: "paste", expectedSha256: null, filename: null });
+  mapRows = findAll(registry["form-pane"], function (c) {
+    return c.attrs["class"] === "row mapping-row";
+  });
+  srcInputs = findAll(mapRows[0], function (c) {
+    return c.tagName === "input" && c.attrs["type"] === "text";
+  });
+  srcInputs[0].value = "/base";
+  (srcInputs[0].listeners.input || []).forEach(function (fn) { fn(); });
+  emSuggestItems = findAll(findAll(registry["form-pane"], function (c) {
+    return c.attrs["class"] === "suggest-box";
+  })[0], function (c) {
+    return c.tagName === "button" && c.attrs["class"] === "suggest-item";
+  });
+  ok(emSuggestItems.length === 1 && emSuggestItems[0].textContent === "/basetohell.map",
+     "top-level file suggests only itself (no /basetohell.ma/ garbage)");
+  // restore the package the later assertions expect
+  App.loadPackageFromText(JSON.stringify({
+    bytes: 10,
+    sha256: "b".repeat(64),
+    install: { extractmapping: { "/maps/": "/mymod/maps/" } },
+    files: {
+      "maps/a.bsp": { bytes: 1, sha256: "c".repeat(64) },
+      "docs/readme.txt": { bytes: 1, sha256: "d".repeat(64) }
+    }
+  }), { type: "paste", expectedSha256: null, filename: null });
 
   // guided entry wizard ---------------------------------------------
   ok(Array.isArray(Tagdata.KNOWN_VALUES.game_mode) &&
