@@ -124,6 +124,11 @@ globalThis.QeCM = {
   syntaxHighlighting: function (hs) { return { highlight: hs }; }
 };
 
+// stub the network before app.js boots (its automatic tag refresh must not
+// reach the real API from the test environment)
+globalThis.fetch = async function () {
+  return { ok: true, status: 200, json: async function () { return []; } };
+};
 var App = require("../js/app.js");
 
 function sleep(ms) {
@@ -1269,6 +1274,40 @@ function sleep(ms) {
   ok(new Set(capNames).size === 500, "no duplicate tags stored");
   ok(capNames.every(function (tag) { return tag.indexOf("=") !== -1; }),
      "stored suggestions are full key=value tags");
+
+  // automatic refresh: fetches when missing or stale, skips when fresh
+  globalThis.localStorage.removeItem("quaddicted-web-editor:tagstats");
+  var autoCalls = 0;
+  globalThis.fetch = async function () {
+    autoCalls++;
+    return {
+      ok: true,
+      status: 200,
+      json: async function () { return [{ sha256: "y", tags: ["game=quake"] }]; }
+    };
+  };
+  await App.maybeRefreshTagStats();
+  ok(autoCalls === 1, "missing cache triggers an automatic tag fetch");
+  ok(JSON.parse(globalThis.localStorage.getItem("quaddicted-web-editor:tagstats")).tags.length === 1,
+     "automatic fetch caches the tag stats");
+  autoCalls = 0;
+  await App.maybeRefreshTagStats();
+  ok(autoCalls === 0, "fresh cache (younger than a week) skips the automatic fetch");
+  globalThis.localStorage.setItem("quaddicted-web-editor:tagstats",
+    JSON.stringify({ fetchedAt: Date.now() - 8 * 24 * 60 * 60 * 1000, tags: [] }));
+  await App.maybeRefreshTagStats();
+  ok(autoCalls === 1, "stale cache (older than a week) triggers an automatic refresh");
+  globalThis.localStorage.setItem("quaddicted-web-editor:tagstats",
+    JSON.stringify({ fetchedAt: 0, tags: [] }));
+  globalThis.fetch = async function () {
+    throw new Error("network down");
+  };
+  await App.maybeRefreshTagStats();
+  ok(registry["status"].textContent.indexOf("Could not refresh") !== -1,
+     "automatic refresh failures show a status message");
+  globalThis.fetch = async function () {
+    return { ok: true, status: 200, json: async function () { return []; } };
+  };
 
   // suggestion buttons react to typing after the fetch (mobile-safe)
   globalThis.fetch = async function (url) {

@@ -109,7 +109,10 @@ contrast.
   small X in front of each row. A **Fetch common tag suggestions from the API**
   button downloads the `tags` of all packages once (paged `q=*&fl=sha256,tags`),
   counts key=value pair frequencies in the browser, and caches the **500 most
-  common tags** in `localStorage` as one flat list. Every tag field offers
+  common tags** in `localStorage` as one flat list. This refresh happens
+  automatically when the editor loads if the cache is missing or older than
+  a week (in the background, failures only show a status message). Every tag
+  field offers
   matching tags (plus the static tagdata examples) as tappable suggestion
   buttons below the input while you type — most common first, with package
   counts shown. This works on phones too, where `<datalist>` is unreliable.
