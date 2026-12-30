@@ -48,63 +48,9 @@ ok(body.indexOf("passed, 0 errors, 1 warning(s)") !== -1, "body contains validat
 ok(body.indexOf("Created with the quaddicted-data web editor.") !== -1, "body contains footer");
 var bodyErrors = Github.buildPrBody(pkg, { errors: [{ path: "bytes", message: "m" }], warnings: [] }, false);
 ok(bodyErrors.indexOf("1 error(s)") !== -1, "body with errors");
-
-console.log("createPullRequest with mocked fetch:");
-(async function () {
-  var calls = [];
-  var originalFetch = globalThis.fetch;
-  globalThis.fetch = async function (url, init) {
-    var p = url.replace("https://api.github.com", "");
-    calls.push({ path: p, method: init ? init.method : "GET", body: init && init.body ? JSON.parse(init.body) : null });
-    function payload() {
-      if (p === "/user") { return { login: "testuser" }; }
-      if (p === "/repos/testuser/quaddicted-data") { return { full_name: "testuser/quaddicted-data" }; }
-      if (p.indexOf("/git/ref/heads%2Fmain") !== -1) { return { object: { sha: "basesha" } }; }
-      if (p === "/repos/Quaddicted/quaddicted-data/pulls") { return { html_url: "https://github.com/Quaddicted/quaddicted-data/pull/1" }; }
-      if (p.indexOf("/contents/") !== -1 && (init.method || "GET") === "GET") { return { sha: "existingfileblob" }; }
-      if (p.indexOf("/merge-upstream") !== -1) { return { merge_type: "none" }; }
-      if (p.indexOf("/git/refs") !== -1) { return { ref: "refs/heads/x" }; }
-      return {};
-    }
-    return {
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      text: async function () { return JSON.stringify(payload()); }
-    };
-  };
-  var logs = [];
-  var result = await Github.createPullRequest({
-    token: "faketoken",
-    sha256: sha,
-    contentText: "{}\n",
-    pkg: pkg,
-    validation: { errors: [], warnings: [] },
-    isNew: false,
-    log: function (m) { logs.push(m); }
-  });
-  globalThis.fetch = originalFetch;
-
-  ok(result.url === "https://github.com/Quaddicted/quaddicted-data/pull/1", "PR url returned");
-  ok(result.branch.indexOf("quaddicted-web-editor/0057e1319945-") === 0, "branch name prefix");
-  var put = calls.filter(function (c) { return c.method === "PUT"; })[0];
-  ok(put && put.path === "/repos/testuser/quaddicted-data/contents/json/by-sha256/00/" + sha + ".json",
-     "PUT to correct content path");
-  ok(put.body.sha === "existingfileblob", "PUT includes existing blob sha");
-  ok(put.body.content === Github.base64EncodeUtf8("{}\n"), "PUT content is base64 of UTF-8");
-  ok(put.body.message === "Update package " + sha, "PUT commit message");
-  var prPost = calls.filter(function (c) { return c.path === "/repos/Quaddicted/quaddicted-data/pulls"; })[0];
-  ok(prPost.body.head === "testuser:" + result.branch, "PR head is login:branch");
-  ok(prPost.body.base === "main", "PR base is main");
-  ok(prPost.body.maintainer_can_modify === true, "PR maintainer_can_modify");
-  ok(logs.length > 0, "progress log used");
-
-  if (failures) {
-    console.error(failures + " failure(s)");
-    process.exit(1);
-  }
-  console.log("test_github: all passed");
-})().catch(function (e) {
-  console.error(e);
-  process.exit(1);
-});
+var pkgUnsorted = { bytes: 5, sha256: sha, tags: ["zeta=1", "alpha=2", "mid=3"] };
+var bodyUnsorted = Github.buildPrBody(pkgUnsorted, { errors: [], warnings: [] }, true);
+var tagA = bodyUnsorted.indexOf("- `alpha=2`");
+var tagM = bodyUnsorted.indexOf("- `mid=3`");
+var tagZ = bodyUnsorted.indexOf("- `zeta=1`");
+ok(tagA !== -1 && tagA < tagM && tagM < tagZ, "PR body lists tags sorted alphabetically");

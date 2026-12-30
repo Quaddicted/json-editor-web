@@ -108,8 +108,9 @@
     if (Array.isArray(pkg.tags) && pkg.tags.length) {
       lines.push("");
       lines.push("**Tags**:");
-      for (var i = 0; i < pkg.tags.length; i++) {
-        lines.push("- `" + pkg.tags[i] + "`");
+      var sortedTags = pkg.tags.slice().sort();
+      for (var i = 0; i < sortedTags.length; i++) {
+        lines.push("- `" + sortedTags[i] + "`");
       }
     }
     if (Array.isArray(pkg.urls) && pkg.urls.length) {
