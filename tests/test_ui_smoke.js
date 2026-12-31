@@ -1201,7 +1201,7 @@ function sleep(ms) {
      App.state.pkg.tags.indexOf("type=map") !== -1,
      "empty type= not added when the key already has a value");
 
-  // fetch common tag suggestions (bulk, paged, user-initiated)
+  // fetch common tag suggestions (bulk, paged; refreshed automatically)
   App.loadPackageFromText(JSON.stringify({
     bytes: 42,
     sha256: "a".repeat(64),
@@ -1210,7 +1210,7 @@ function sleep(ms) {
   var fetchBtn = findAll(registry["form-pane"], function (c) {
     return c.tagName === "button" && c.textContent === "Fetch common tag suggestions from the API";
   })[0];
-  ok(fetchBtn !== undefined, "fetch suggestions button rendered");
+  ok(fetchBtn === undefined, "no manual fetch button (the refresh is automatic)");
   var apiCalls = 0;
   globalThis.fetch = async function (url) {
     apiCalls++;

@@ -1244,18 +1244,6 @@
       }
     }));
     secTags.appendChild(commonRow);
-    var fetchRow = h("div", { class: "row" });
-    fetchRow.appendChild(h("button", {
-      type: "button",
-      text: "Fetch common tag suggestions from the API",
-      title: "Downloads the tags of all packages once and caches counts for autocompletion",
-      onclick: function () {
-        fetchCommonTags().catch(function (e) {
-          setStatus("Could not fetch tag suggestions: " + e.message);
-        });
-      }
-    }));
-    secTags.appendChild(fetchRow);
     var copyRow = h("div", { class: "row" });
     copyRow.appendChild(h("button", {
       type: "button",
