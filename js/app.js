@@ -36,7 +36,9 @@
   var QD_USER_KEY = "quaddicted-web-editor:qd-username";
   var qdTitleDirty = false;
   var TAGS_CACHE_KEY = "quaddicted-web-editor:tagstats";
+  var TAGS_CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
   var tagStats = null;
+  var tagStatsFetching = false;
 
   function loadTagStatsCache() {
     try {
@@ -55,8 +57,22 @@
     return null;
   }
 
-  async function fetchCommonTags() {
-    setStatus("Fetching common tags from the Quaddicted API...");
+  async function fetchCommonTags(quiet) {
+    if (tagStatsFetching) {
+      return;
+    }
+    tagStatsFetching = true;
+    try {
+      await fetchCommonTagsInner(quiet);
+    } finally {
+      tagStatsFetching = false;
+    }
+  }
+
+  async function fetchCommonTagsInner(quiet) {
+    if (!quiet) {
+      setStatus("Fetching common tags from the Quaddicted API...");
+    }
     var pairCounts = {};
     var start = 0;
     var rows = 500;
@@ -94,7 +110,9 @@
       }
       total += docs.length;
       start += docs.length;
-      setStatus("Fetching common tags from the Quaddicted API... " + total + " packages");
+      if (!quiet) {
+        setStatus("Fetching common tags from the Quaddicted API... " + total + " packages");
+      }
       if (docs.length < rows) {
         break;
       }
@@ -117,6 +135,30 @@
     updateAll();
     setStatus("Tag suggestions loaded from " + total + " packages (" +
       flatTags.length + " common tags). Continue typing a tag to see them.");
+  }
+
+  // Refreshes the cached common tags automatically when they are missing
+  // or older than TAGS_CACHE_TTL (a week). Runs in the background; failures
+  // only show a status message.
+  async function maybeRefreshTagStats() {
+    if (tagStatsFetching) {
+      return;
+    }
+    var cached = loadTagStatsCache();
+    var age = cached && typeof cached.fetchedAt === "number"
+      ? Date.now() - cached.fetchedAt
+      : Infinity;
+    if (age <= TAGS_CACHE_TTL) {
+      if (cached && (!tagStats || cached.fetchedAt >= (tagStats.fetchedAt || 0))) {
+        tagStats = cached;
+      }
+      return;
+    }
+    try {
+      await fetchCommonTags(true);
+    } catch (e) {
+      setStatus("Could not refresh common tag suggestions: " + e.message);
+    }
   }
 
   function focusAtEnd(input) {
@@ -1202,18 +1244,6 @@
       }
     }));
     secTags.appendChild(commonRow);
-    var fetchRow = h("div", { class: "row" });
-    fetchRow.appendChild(h("button", {
-      type: "button",
-      text: "Fetch common tag suggestions from the API",
-      title: "Downloads the tags of all packages once and caches counts for autocompletion",
-      onclick: function () {
-        fetchCommonTags().catch(function (e) {
-          setStatus("Could not fetch tag suggestions: " + e.message);
-        });
-      }
-    }));
-    secTags.appendChild(fetchRow);
     var copyRow = h("div", { class: "row" });
     copyRow.appendChild(h("button", {
       type: "button",
@@ -3061,6 +3091,7 @@
     updateButtons();
     updateRaw();
     loadFromUrlHash();
+    maybeRefreshTagStats();
   }
 
   if (typeof document !== "undefined") {
@@ -3088,6 +3119,7 @@
       loadFromUrlHash: loadFromUrlHash,
       shaFromUrlHash: shaFromUrlHash,
       fetchCommonTags: fetchCommonTags,
+      maybeRefreshTagStats: maybeRefreshTagStats,
       getRawEditor: function () { return rawEditor; },
       onRawInput: onRawInput,
       submitToQuaddicted: submitToQuaddicted,
